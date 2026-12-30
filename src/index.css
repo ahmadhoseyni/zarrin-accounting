@@ -17,12 +17,38 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Very subtle Persian botanical/floral watermark background */
+.bg-floral-subtle {
+  background-color: #f8fafc;
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(245, 158, 11, 0.045) 0%, transparent 40%),
+    radial-gradient(circle at 88% 82%, rgba(217, 119, 6, 0.04) 0%, transparent 42%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cg fill='none' stroke='%23b45309' stroke-opacity='0.06' stroke-width='1'%3E%3Cg transform='translate(45 45)'%3E%3Ccircle cx='0' cy='0' r='2.5' fill='%23d97706' fill-opacity='0.05' stroke='none'/%3E%3Cellipse cx='0' cy='-11' rx='4.2' ry='9.5'/%3E%3Cellipse cx='0' cy='11' rx='4.2' ry='9.5'/%3E%3Cellipse cx='-11' cy='0' rx='9.5' ry='4.2'/%3E%3Cellipse cx='11' cy='0' rx='9.5' ry='4.2'/%3E%3Cellipse cx='-8' cy='-8' rx='3.8' ry='8.5' transform='rotate(-45 -8 -8)'/%3E%3Cellipse cx='8' cy='8' rx='3.8' ry='8.5' transform='rotate(-45 8 8)'/%3E%3Cellipse cx='8' cy='-8' rx='3.8' ry='8.5' transform='rotate(45 8 -8)'/%3E%3Cellipse cx='-8' cy='8' rx='3.8' ry='8.5' transform='rotate(45 -8 8)'/%3E%3C/g%3E%3Cg transform='translate(135 135)'%3E%3Ccircle cx='0' cy='0' r='2.2' fill='%23d97706' fill-opacity='0.05' stroke='none'/%3E%3Cellipse cx='0' cy='-10' rx='3.8' ry='8.5'/%3E%3Cellipse cx='0' cy='10' rx='3.8' ry='8.5'/%3E%3Cellipse cx='-10' cy='0' rx='8.5' ry='3.8'/%3E%3Cellipse cx='10' cy='0' rx='8.5' ry='3.8'/%3E%3C/g%3E%3Cg transform='translate(135 45)' stroke='%2394a3b8' stroke-opacity='0.08'%3E%3Cpath d='M-12 10 Q0 -4 12 10'/%3E%3Cpath d='M-8 0 Q0 -12 8 0'/%3E%3Ccircle cx='0' cy='-12' r='2'/%3E%3Ccircle cx='-11' cy='3' r='1.6'/%3E%3Ccircle cx='11' cy='3' r='1.6'/%3E%3C/g%3E%3Cg transform='translate(45 135)' stroke='%2394a3b8' stroke-opacity='0.08'%3E%3Cpath d='M-10 -6 Q0 8 10 -6'/%3E%3Ccircle cx='0' cy='6' r='1.8'/%3E%3Ccircle cx='-9' cy='-2' r='1.4'/%3E%3Ccircle cx='9' cy='-2' r='1.4'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: no-repeat, no-repeat, repeat;
+  background-size: auto, auto, 180px 180px;
+}
+
+.bg-sidebar-floral {
+  background-image:
+    radial-gradient(circle at 80% 10%, rgba(251, 191, 36, 0.08) 0%, transparent 45%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23fbbf24' stroke-opacity='0.05' stroke-width='0.9'%3E%3Cg transform='translate(80 80)'%3E%3Cellipse cx='0' cy='-14' rx='4.5' ry='11'/%3E%3Cellipse cx='0' cy='14' rx='4.5' ry='11'/%3E%3Cellipse cx='-14' cy='0' rx='11' ry='4.5'/%3E%3Cellipse cx='14' cy='0' rx='11' ry='4.5'/%3E%3Cellipse cx='-10' cy='-10' rx='4' ry='9' transform='rotate(-45 -10 -10)'/%3E%3Cellipse cx='10' cy='10' rx='4' ry='9' transform='rotate(-45 10 10)'/%3E%3Cellipse cx='10' cy='-10' rx='4' ry='9' transform='rotate(45 10 -10)'/%3E%3Cellipse cx='-10' cy='10' rx='4' ry='9' transform='rotate(45 -10 10)'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: no-repeat, repeat;
+  background-size: auto, 160px 160px;
+}
+
+.card-elevated {
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(6px);
+}
+
 @media print {
   @page {
     margin: 10mm;
   }
-  body {
+  body,
+  .bg-floral-subtle {
     background: white !important;
+    background-image: none !important;
   }
   .no-print {
     display: none !important;

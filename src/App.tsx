@@ -605,9 +605,9 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex bg-slate-100 text-slate-900">
+    <div className="min-h-screen flex bg-floral-subtle text-slate-900">
       {/* Sidebar */}
-      <aside className="no-print w-64 bg-slate-950 text-slate-100 flex flex-col shrink-0 border-l border-slate-800">
+      <aside className="no-print w-64 bg-slate-950 bg-sidebar-floral text-slate-100 flex flex-col shrink-0 border-l border-slate-800/80 shadow-xl">
         <div className="p-5 border-b border-slate-800 flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-lg shadow-amber-500/20">
             <Gem className="w-6 h-6 text-slate-950" />
@@ -656,7 +656,7 @@ export default function App() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Live Rates Bar */}
-        <header className="no-print bg-white border-b border-slate-200 px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+        <header className="no-print bg-white/85 backdrop-blur-md border-b border-amber-200/50 px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
           <div className="flex flex-wrap items-center gap-4 text-xs">
             <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg">
               <Gem className="w-3.5 h-3.5 text-amber-600" />
@@ -706,7 +706,7 @@ export default function App() {
         )}
 
         {/* Active View */}
-        <main className="no-print flex-1 p-6 overflow-y-auto space-y-6">
+        <main className="no-print flex-1 p-6 overflow-y-auto space-y-6 relative">
           {/* ================= DASHBOARD ================= */}
           {tab === 'dashboard' && (
             <div className="space-y-6">
@@ -728,7 +728,7 @@ export default function App() {
 
               {/* KPI Cards */}
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm">
                   <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                     <span>موجودی طلا (معادل ۷۵۰)</span>
                     <Gem className="w-4 h-4 text-amber-500" />
@@ -741,7 +741,7 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm">
                   <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                     <span>موجودی دلاری (USD)</span>
                     <DollarSign className="w-4 h-4 text-emerald-500" />
@@ -758,7 +758,7 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm">
                   <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                     <span>کل فروش ثبت‌شده</span>
                     <FileSpreadsheet className="w-4 h-4 text-blue-500" />
@@ -771,7 +771,7 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm">
                   <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                     <span>مطالبات و بدهی اشخاص</span>
                     <Users className="w-4 h-4 text-indigo-500" />
@@ -786,7 +786,7 @@ export default function App() {
               </div>
 
               {/* Quick Market Rates Editor */}
-              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+              <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="font-bold text-slate-900">بروزرسانی سریع نرخ‌های روز بازار</h3>
                   <span className="text-xs text-slate-400">آخرین بروزرسانی: {state.rates.updated_at}</span>
@@ -824,7 +824,7 @@ export default function App() {
               </div>
 
               {/* Recent Invoices */}
-              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+              <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm">
                 <h3 className="font-bold text-slate-900 mb-3">آخرین فاکتورهای صادرشده</h3>
                 {state.invoices.length === 0 ? (
                   <p className="text-sm text-slate-400 py-4 text-center">
@@ -907,7 +907,7 @@ export default function App() {
               </div>
 
               {/* Invoice Builder Card */}
-              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+              <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-4">
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                   <div>
                     <label className="block text-xs text-slate-500 mb-1">شماره فاکتور</label>
@@ -1219,7 +1219,7 @@ export default function App() {
               </div>
 
               {/* Invoice List */}
-              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+              <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm">
                 <h3 className="font-bold mb-3">آرشیو فاکتورها ({state.invoices.length})</h3>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
@@ -1288,7 +1288,7 @@ export default function App() {
 
               {/* Calculator */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
+                <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-3">
                   <div className="flex items-center gap-2 font-bold text-slate-900">
                     <Calculator className="w-4 h-4 text-amber-500" />
                     ماشین‌حساب استاندارد طلا
@@ -1391,7 +1391,7 @@ export default function App() {
               {/* Add Gold Movement */}
               <form
                 onSubmit={handleAddGoldMovement}
-                className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3"
+                className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-3"
               >
                 <div className="font-bold text-sm">ثبت گردش کاردکس وزنی طلا</div>
                 <div className="grid grid-cols-2 md:grid-cols-6 gap-2.5">
@@ -1488,7 +1488,7 @@ export default function App() {
               </form>
 
               {/* Gold Ledger */}
-              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+              <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm">
                 <div className="flex justify-between items-center mb-3">
                   <h3 className="font-bold">کاردکس وزنی طلا (موجودی فعلی: {fmtWeight(kpis.goldStock750)} گرم ۷۵۰)</h3>
                   <button
@@ -1585,19 +1585,19 @@ export default function App() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm">
                   <div className="text-xs text-slate-500">موجودی خالص دلار</div>
                   <div className="text-2xl font-extrabold tabular-nums mt-1">
                     {fmtMoney(kpis.usdStock, 2)} USD
                   </div>
                 </div>
-                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm">
                   <div className="text-xs text-slate-500">میانگین نرخ خرید دلار</div>
                   <div className="text-2xl font-extrabold tabular-nums mt-1">
                     {fmtMoney(kpis.usdAvgBuyRate)} <span className="text-xs text-slate-500">{unit}</span>
                   </div>
                 </div>
-                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm">
                   <div className="text-xs text-slate-500">سود / زیان تسعیر فعلی</div>
                   <div
                     className={`text-2xl font-extrabold tabular-nums mt-1 ${
@@ -1611,7 +1611,7 @@ export default function App() {
 
               <form
                 onSubmit={handleAddFxTrade}
-                className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm grid grid-cols-2 md:grid-cols-6 gap-3 items-end"
+                className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm grid grid-cols-2 md:grid-cols-6 gap-3 items-end"
               >
                 <div>
                   <label className="block text-[11px] text-slate-500 mb-1">تاریخ</label>
@@ -1669,7 +1669,7 @@ export default function App() {
                 </button>
               </form>
 
-              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+              <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm">
                 <h3 className="font-bold mb-3">دفتر معاملات ارزی</h3>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
@@ -1767,7 +1767,7 @@ export default function App() {
                 <>
                   <form
                     onSubmit={handleAddJournalEntry}
-                    className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4"
+                    className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-4"
                   >
                     <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                       <div>
@@ -1963,7 +1963,7 @@ export default function App() {
                   </div>
                 </>
               ) : (
-                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm">
                   <div className="flex justify-between items-center mb-3">
                     <h3 className="font-bold flex items-center gap-2">
                       <ArrowUpDown className="w-4 h-4 text-amber-500" />
@@ -2037,7 +2037,7 @@ export default function App() {
 
               <form
                 onSubmit={handleSaveContact}
-                className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm grid grid-cols-2 md:grid-cols-6 gap-3 items-end"
+                className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm grid grid-cols-2 md:grid-cols-6 gap-3 items-end"
               >
                 <div className="col-span-2">
                   <label className="block text-[11px] text-slate-500 mb-1">نام کامل</label>
@@ -2084,7 +2084,7 @@ export default function App() {
                 </button>
               </form>
 
-              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm overflow-x-auto">
+              <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-xs text-slate-500 border-b border-slate-200">
@@ -2143,7 +2143,7 @@ export default function App() {
 
               <form
                 onSubmit={handleSaveAccount}
-                className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm grid grid-cols-2 md:grid-cols-5 gap-3 items-end"
+                className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm grid grid-cols-2 md:grid-cols-5 gap-3 items-end"
               >
                 <div>
                   <label className="block text-[11px] text-slate-500 mb-1">کد حساب</label>
@@ -2198,7 +2198,7 @@ export default function App() {
                 </button>
               </form>
 
-              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm overflow-x-auto">
+              <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-xs text-slate-500 border-b border-slate-200">
