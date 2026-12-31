@@ -40,6 +40,7 @@ const DEFAULT_STATE: AppStateData = {
     market_price_source: 'tgju',
     market_custom_api_url: '',
     custom_api_providers_json: '[]',
+    theme_id: 'gold-classic',
   },
   rates: {
     usd_rate: '82000',

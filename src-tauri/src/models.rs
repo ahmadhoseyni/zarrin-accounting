@@ -40,10 +40,16 @@ pub struct BusinessSettings {
     pub market_custom_api_url: String,
     #[serde(default = "default_json_array")]
     pub custom_api_providers_json: String,
+    #[serde(default = "default_theme_id")]
+    pub theme_id: String,
 }
 
 fn default_json_array() -> String {
     "[]".to_string()
+}
+
+fn default_theme_id() -> String {
+    "gold-classic".to_string()
 }
 
 fn default_font_family() -> String {

@@ -24,6 +24,7 @@ export interface BusinessSettings {
   market_price_source?: string;
   market_custom_api_url?: string;
   custom_api_providers_json?: string;
+  theme_id?: 'gold-classic' | 'emerald-bank' | 'royal-navy' | 'obsidian-dark' | string;
 }
 
 export interface MarketRates {

@@ -76,18 +76,53 @@ const CONTACT_KIND_LABELS: Record<string, string> = {
 };
 
 const FONT_OPTIONS: { value: string; label: string }[] = [
-  { value: 'Estedad', label: 'استعداد (Estedad) — پیش‌فرض، مدرن و بسیار خوانا' },
-  { value: 'Shabnam', label: 'شبنم (Shabnam) — محبوب در اپلیکیشن‌های ایرانی' },
-  { value: 'Sahel', label: 'ساحل (Sahel) — رسمی و متین' },
-  { value: 'Samim', label: 'صمیم (Samim) — نرم و خوش‌خوان' },
-  { value: 'IRANYekan', label: 'ایران‌یکان (IRANYekan) — مدرن سازمانی' },
-  { value: 'B Nazanin', label: 'بی نازنین (B Nazanin) — کلاسیک و رسمی' },
-  { value: 'B Mitra', label: 'بی میترا (B Mitra) — اداری' },
-  { value: 'B Roya', label: 'بی رویا (B Roya) — تمیز' },
-  { value: 'B Zar', label: 'بی زر (B Zar) — سنتی و حسابداری' },
-  { value: 'B Yekan', label: 'بی یکان (B Yekan) — رابط کاربری کلاسیک' },
-  { value: 'Tahoma', label: 'تاهوما (Tahoma) — سبک کلاسیک ویندوز' },
-  { value: 'B Lotus', label: 'بی لوتوس (B Lotus)' },
+  { value: 'Estedad', label: 'استعداد (Estedad) — پیش‌فرض، متن‌باز (SIL OFL 1.1)' },
+  { value: 'Shabnam', label: 'شبنم (Shabnam) — متن‌باز (SIL OFL 1.1)' },
+  { value: 'Sahel', label: 'ساحل (Sahel) — متن‌باز (SIL OFL 1.1)' },
+  { value: 'Samim', label: 'صمیم (Samim) — متن‌باز (SIL OFL 1.1)' },
+  { value: 'Tahoma', label: 'تاهوما (Tahoma) — فونت سیستمی ویندوز' },
+];
+
+const THEME_OPTIONS: {
+  id: string;
+  name: string;
+  desc: string;
+  sidebar: string;
+  accent: string;
+  bg: string;
+}[] = [
+  {
+    id: 'gold-classic',
+    name: 'زرین کلاسیک',
+    desc: 'سرمه‌ای زغالی با درخشش طلایی',
+    sidebar: '#0f172a',
+    accent: '#f59e0b',
+    bg: '#f8fafc',
+  },
+  {
+    id: 'emerald-bank',
+    name: 'زمرد بانکی',
+    desc: 'سبز یشمی تیره، حس مالی و مدرن',
+    sidebar: '#062820',
+    accent: '#10b981',
+    bg: '#f2f8f5',
+  },
+  {
+    id: 'royal-navy',
+    name: 'سرمه‌ای سلطنتی',
+    desc: 'آبی لاجوردی و فیروزه‌ای سازمانی',
+    sidebar: '#0c1f3d',
+    accent: '#38bdf8',
+    bg: '#f3f6fb',
+  },
+  {
+    id: 'obsidian-dark',
+    name: 'تاریک حرفه‌ای (Dark)',
+    desc: 'چشم‌نواز برای کار طولانی در شب',
+    sidebar: '#060a14',
+    accent: '#f59e0b',
+    bg: '#0b1120',
+  },
 ];
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -295,16 +330,18 @@ export default function App() {
     reload();
   }, []);
 
-  // Apply chosen Persian font and size globally (including print modal)
+  // Apply chosen Persian font, size, and theme globally
   useEffect(() => {
     const chosen = settingsDraft?.font_family || state?.settings.font_family || 'Estedad';
     const sizeNum = Math.min(22, Math.max(13, toNum(settingsDraft?.font_size_px || state?.settings.font_size_px || '16') || 16));
+    const themeId = settingsDraft?.theme_id || state?.settings.theme_id || 'gold-classic';
     document.documentElement.style.setProperty(
       '--app-font',
       `"${chosen}", 'Estedad', 'Shabnam', 'Tahoma', sans-serif`
     );
     document.documentElement.style.setProperty('--app-font-size', `${sizeNum}px`);
-  }, [settingsDraft?.font_family, settingsDraft?.font_size_px, state?.settings.font_family, state?.settings.font_size_px]);
+    document.documentElement.setAttribute('data-theme', themeId);
+  }, [settingsDraft?.font_family, settingsDraft?.font_size_px, settingsDraft?.theme_id, state?.settings.font_family, state?.settings.font_size_px, state?.settings.theme_id]);
 
   // Computed KPIs
   const kpis = useMemo(() => {
@@ -860,7 +897,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex bg-floral-subtle text-slate-900">
       {/* Sidebar */}
-      <aside className="no-print w-64 bg-slate-950 bg-sidebar-floral text-slate-100 flex flex-col shrink-0 border-l border-slate-800/80 shadow-xl">
+      <aside className="no-print w-64 bg-sidebar-floral text-slate-100 flex flex-col shrink-0 border-l shadow-xl">
         <div className="p-5 border-b border-slate-800 flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-lg shadow-amber-500/20">
             <Gem className="w-6 h-6 text-slate-950" />
@@ -881,7 +918,7 @@ export default function App() {
                 onClick={() => setTab(item.id)}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
                   active
-                    ? 'bg-amber-500 text-slate-950 font-bold shadow-md shadow-amber-500/20'
+                    ? 'theme-nav-active font-bold shadow-md'
                     : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                 }`}
               >
@@ -913,7 +950,7 @@ export default function App() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Live Rates Bar */}
-        <header className="no-print bg-white/85 backdrop-blur-md border-b border-amber-200/50 px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+        <header className="no-print theme-header backdrop-blur-md border-b px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
             <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-lg">
               <Gem className="w-3.5 h-3.5 text-amber-600" />
@@ -2827,8 +2864,45 @@ export default function App() {
 
               <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-5">
                 <h3 className="font-bold text-slate-900 text-sm border-b border-slate-200 pb-2">
-                  ظاهر، فونت و اندازه نوشته‌ها
+                  تم رنگی، فونت و اندازه نوشته‌ها
                 </h3>
+
+                {/* Visual Theme Picker */}
+                <div className="space-y-2">
+                  <label className="block text-xs text-slate-500">انتخاب تم ظاهری برنامه</label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    {THEME_OPTIONS.map((t) => {
+                      const active = (settingsDraft.theme_id || 'gold-classic') === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setSettingsDraft({ ...settingsDraft, theme_id: t.id })}
+                          className={`text-right rounded-xl border-2 p-2.5 transition ${
+                            active
+                              ? 'border-amber-500 ring-2 ring-amber-400/40 shadow-sm'
+                              : 'border-slate-200 hover:border-slate-400'
+                          }`}
+                        >
+                          <div
+                            className="h-10 rounded-lg mb-2 flex overflow-hidden border border-slate-300/60"
+                            style={{ backgroundColor: t.bg }}
+                          >
+                            <div className="w-7 h-full" style={{ backgroundColor: t.sidebar }} />
+                            <div className="flex-1 flex items-center justify-center">
+                              <span
+                                className="w-8 h-2.5 rounded-full"
+                                style={{ backgroundColor: t.accent }}
+                              />
+                            </div>
+                          </div>
+                          <div className="text-xs font-bold text-slate-900">{t.name}</div>
+                          <div className="text-[10px] text-slate-500 mt-0.5">{t.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs text-slate-500 mb-1">فونت کل نرم‌افزار (و فاکتورها)</label>
