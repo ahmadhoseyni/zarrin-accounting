@@ -1,4 +1,5 @@
 mod db;
+mod live_rates;
 mod models;
 
 use models::*;
@@ -74,8 +75,14 @@ fn add_invoice(db: State<AppDb>, invoice: Invoice) -> Result<i64, String> {
 
 #[tauri::command]
 fn delete_invoice(db: State<AppDb>, id: i64) -> Result<(), String> {
-    let conn = db.conn.lock().map_err(|_| "Database lock failed".to_string())?;
-    db::delete_invoice(&conn, id)
+    let mut conn = db.conn.lock().map_err(|_| "Database lock failed".to_string())?;
+    db::delete_invoice(&mut conn, id)
+}
+
+#[tauri::command]
+fn restore_state(db: State<AppDb>, data: AppStateData) -> Result<(), String> {
+    let mut conn = db.conn.lock().map_err(|_| "Database lock failed".to_string())?;
+    db::restore_state(&mut conn, &data)
 }
 
 #[tauri::command]
@@ -106,6 +113,11 @@ fn delete_fx_trade(db: State<AppDb>, id: i64) -> Result<(), String> {
 fn get_trial_balance(db: State<AppDb>) -> Result<Vec<TrialBalanceRow>, String> {
     let conn = db.conn.lock().map_err(|_| "Database lock failed".to_string())?;
     db::compute_trial_balance(&conn)
+}
+
+#[tauri::command]
+async fn fetch_live_rates(source: Option<String>) -> Result<LivePriceSnapshot, String> {
+    live_rates::fetch_live_rates(source).await
 }
 
 #[tauri::command]
@@ -141,11 +153,13 @@ pub fn run() {
             delete_journal_entry,
             add_invoice,
             delete_invoice,
+            restore_state,
             add_gold_movement,
             delete_gold_movement,
             add_fx_trade,
             delete_fx_trade,
             get_trial_balance,
+            fetch_live_rates,
             get_db_path,
         ])
         .run(tauri::generate_context!())

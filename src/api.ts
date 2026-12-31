@@ -8,6 +8,7 @@ import type {
   GoldMovement,
   Invoice,
   JournalEntry,
+  LivePriceSnapshot,
   MarketRates,
   TrialBalanceRow,
 } from './types';
@@ -39,6 +40,12 @@ const DEFAULT_STATE: AppStateData = {
     gold_750_gram: '6450000',
     coin_emami: '74500000',
     global_ounce_usd: '2750',
+    usdt_rate: '0',
+    paxg_rate: '0',
+    xaut_rate: '0',
+    paxg_usd: '0',
+    xaut_usd: '0',
+    live_source: 'دستی',
     updated_at: 'پیش‌فرض اولیه',
   },
   accounts: [
@@ -225,6 +232,74 @@ export const api = {
         balance_credit: String(diff < 0 ? -diff : 0),
       };
     });
+  },
+
+  async fetchLiveRates(source: 'auto' | 'nobitex' | 'wallex' = 'auto'): Promise<LivePriceSnapshot> {
+    if (isTauri()) {
+      return invoke<LivePriceSnapshot>('fetch_live_rates', { source });
+    }
+    // Web preview fallback (subject to browser CORS)
+    const fetchWallex = async (): Promise<LivePriceSnapshot> => {
+      const r = await fetch('https://api.wallex.ir/v1/markets');
+      if (!r.ok) throw new Error(`والکس پاسخ HTTP ${r.status} برگرداند`);
+      const j = await r.json();
+      const s = j?.result?.symbols ?? {};
+      const usdt = Number(s?.USDTTMN?.stats?.lastPrice ?? 0);
+      const paxg = Number(s?.PAXGTMN?.stats?.lastPrice ?? 0);
+      const xaut = Number(s?.XAUTTMN?.stats?.lastPrice ?? 0);
+      const paxgUsd = Number(s?.PAXGUSDT?.stats?.lastPrice ?? 0) || (usdt > 0 ? paxg / usdt : 0);
+      const xautUsd = Number(s?.XAUTUSDT?.stats?.lastPrice ?? 0) || (usdt > 0 ? xaut / usdt : 0);
+      const refOz = paxg > 0 ? paxg : xaut;
+      const est750 = refOz > 0 ? (refOz / 31.1034768) * (750 / 999.9) : 0;
+      const estCoin = est750 * (8.133 * (900 / 750));
+      return {
+        source: 'والکس (Wallex)',
+        usdt_tmn: String(Math.round(usdt)),
+        paxg_tmn: String(Math.round(paxg)),
+        xaut_tmn: String(Math.round(xaut)),
+        paxg_usd: paxgUsd.toFixed(2),
+        xaut_usd: xautUsd.toFixed(2),
+        estimated_gold_750_tmn: String(Math.round(est750)),
+        estimated_coin_emami_tmn: String(Math.round(estCoin)),
+        fetched_at: new Date().toLocaleTimeString('fa-IR'),
+      };
+    };
+    const fetchNobitex = async (): Promise<LivePriceSnapshot> => {
+      const r = await fetch('https://apiv2.nobitex.ir/v3/orderbook/all');
+      if (!r.ok) throw new Error(`نوبیتکس پاسخ HTTP ${r.status} برگرداند`);
+      const j = await r.json();
+      const usdt = Number(j?.USDTIRT?.lastTradePrice ?? 0) / 10;
+      const paxg = Number(j?.PAXGIRT?.lastTradePrice ?? 0) / 10;
+      const xaut = Number(j?.XAUTIRT?.lastTradePrice ?? 0) / 10;
+      const paxgUsd = Number(j?.PAXGUSDT?.lastTradePrice ?? 0) || (usdt > 0 ? paxg / usdt : 0);
+      const xautUsd = Number(j?.XAUTUSDT?.lastTradePrice ?? 0) || (usdt > 0 ? xaut / usdt : 0);
+      const refOz = paxg > 0 ? paxg : xaut;
+      const est750 = refOz > 0 ? (refOz / 31.1034768) * (750 / 999.9) : 0;
+      const estCoin = est750 * (8.133 * (900 / 750));
+      return {
+        source: 'نوبیتکس (Nobitex)',
+        usdt_tmn: String(Math.round(usdt)),
+        paxg_tmn: String(Math.round(paxg)),
+        xaut_tmn: String(Math.round(xaut)),
+        paxg_usd: paxgUsd.toFixed(2),
+        xaut_usd: xautUsd.toFixed(2),
+        estimated_gold_750_tmn: String(Math.round(est750)),
+        estimated_coin_emami_tmn: String(Math.round(estCoin)),
+        fetched_at: new Date().toLocaleTimeString('fa-IR'),
+      };
+    };
+    if (source === 'nobitex') return fetchNobitex();
+    if (source === 'wallex') return fetchWallex();
+    try {
+      return await fetchNobitex();
+    } catch {
+      return await fetchWallex();
+    }
+  },
+
+  async restoreState(data: AppStateData): Promise<void> {
+    if (isTauri()) return invoke('restore_state', { data });
+    writeWebState(data);
   },
 
   async getDbPath(): Promise<string> {

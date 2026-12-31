@@ -1,14 +1,41 @@
-@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: 'B Lotus';
+  src: url('/fonts/BLotus.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'B Lotus';
+  src: url('/fonts/BLotus.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'B Lotus';
+  src: url('/fonts/BLotus-Bold.ttf') format('truetype');
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+}
+
 @layer base {
-  html,
+  html {
+    direction: rtl;
+    font-size: 16.5px;
+    font-family: 'B Lotus', 'BLotus', 'Tahoma', 'Segoe UI', sans-serif;
+  }
+
   body {
     direction: rtl;
-    font-family: 'Vazirmatn', 'Tahoma', 'Segoe UI', sans-serif;
+    font-family: 'B Lotus', 'BLotus', 'Tahoma', 'Segoe UI', sans-serif;
     font-feature-settings: 'tnum';
   }
 }

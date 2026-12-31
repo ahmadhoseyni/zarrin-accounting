@@ -49,6 +49,12 @@ pub fn init_db(db_path: &Path) -> Result<Connection, String> {
             gold_750_gram TEXT NOT NULL,
             coin_emami TEXT NOT NULL,
             global_ounce_usd TEXT NOT NULL,
+            usdt_rate TEXT NOT NULL DEFAULT '0',
+            paxg_rate TEXT NOT NULL DEFAULT '0',
+            xaut_rate TEXT NOT NULL DEFAULT '0',
+            paxg_usd TEXT NOT NULL DEFAULT '0',
+            xaut_usd TEXT NOT NULL DEFAULT '0',
+            live_source TEXT NOT NULL DEFAULT 'دستی',
             updated_at TEXT NOT NULL
         );
 
@@ -175,7 +181,22 @@ pub fn init_db(db_path: &Path) -> Result<Connection, String> {
     .map_err(|e| format!("Schema error: {e}"))?;
 
     seed_defaults(&conn)?;
+    migrate_rates_columns(&conn);
     Ok(conn)
+}
+
+fn migrate_rates_columns(conn: &Connection) {
+    let additions = [
+        "ALTER TABLE rates ADD COLUMN usdt_rate TEXT NOT NULL DEFAULT '0'",
+        "ALTER TABLE rates ADD COLUMN paxg_rate TEXT NOT NULL DEFAULT '0'",
+        "ALTER TABLE rates ADD COLUMN xaut_rate TEXT NOT NULL DEFAULT '0'",
+        "ALTER TABLE rates ADD COLUMN paxg_usd TEXT NOT NULL DEFAULT '0'",
+        "ALTER TABLE rates ADD COLUMN xaut_usd TEXT NOT NULL DEFAULT '0'",
+        "ALTER TABLE rates ADD COLUMN live_source TEXT NOT NULL DEFAULT 'دستی'",
+    ];
+    for sql in additions {
+        let _ = conn.execute(sql, []);
+    }
 }
 
 fn seed_defaults(conn: &Connection) -> Result<(), String> {
@@ -262,7 +283,7 @@ pub fn load_all_state(conn: &Connection) -> Result<AppStateData, String> {
 
     let rates = conn
         .query_row(
-            "SELECT usd_rate, eur_rate, aed_rate, gold_750_gram, coin_emami, global_ounce_usd, updated_at FROM rates WHERE id = 1",
+            "SELECT usd_rate, eur_rate, aed_rate, gold_750_gram, coin_emami, global_ounce_usd, usdt_rate, paxg_rate, xaut_rate, paxg_usd, xaut_usd, live_source, updated_at FROM rates WHERE id = 1",
             [],
             |r| {
                 Ok(MarketRates {
@@ -272,7 +293,13 @@ pub fn load_all_state(conn: &Connection) -> Result<AppStateData, String> {
                     gold_750_gram: r.get(3)?,
                     coin_emami: r.get(4)?,
                     global_ounce_usd: r.get(5)?,
-                    updated_at: r.get(6)?,
+                    usdt_rate: r.get(6)?,
+                    paxg_rate: r.get(7)?,
+                    xaut_rate: r.get(8)?,
+                    paxg_usd: r.get(9)?,
+                    xaut_usd: r.get(10)?,
+                    live_source: r.get(11)?,
+                    updated_at: r.get(12)?,
                 })
             },
         )
@@ -529,7 +556,7 @@ pub fn save_settings(conn: &Connection, s: &BusinessSettings) -> Result<(), Stri
 
 pub fn save_rates(conn: &Connection, r: &MarketRates) -> Result<(), String> {
     conn.execute(
-        "UPDATE rates SET usd_rate=?1, eur_rate=?2, aed_rate=?3, gold_750_gram=?4, coin_emami=?5, global_ounce_usd=?6, updated_at=?7 WHERE id = 1",
+        "UPDATE rates SET usd_rate=?1, eur_rate=?2, aed_rate=?3, gold_750_gram=?4, coin_emami=?5, global_ounce_usd=?6, usdt_rate=?7, paxg_rate=?8, xaut_rate=?9, paxg_usd=?10, xaut_usd=?11, live_source=?12, updated_at=?13 WHERE id = 1",
         params![
             r.usd_rate,
             r.eur_rate,
@@ -537,6 +564,12 @@ pub fn save_rates(conn: &Connection, r: &MarketRates) -> Result<(), String> {
             r.gold_750_gram,
             r.coin_emami,
             r.global_ounce_usd,
+            r.usdt_rate,
+            r.paxg_rate,
+            r.xaut_rate,
+            r.paxg_usd,
+            r.xaut_usd,
+            r.live_source,
             r.updated_at
         ],
     )
@@ -762,15 +795,20 @@ pub fn add_invoice(conn: &mut Connection, inv: &Invoice) -> Result<i64, String> 
         .map_err(|e| e.to_string())?;
     }
 
-    // Update contact balance for remaining unpaid amount
+    // Update contact balance & create automatic balanced double-entry journal entry
+    let grand = parse_dec(&inv.grand_total);
+    let tax = parse_dec(&inv.tax_total).max(Decimal::ZERO);
+    let paid_irr = parse_dec(&inv.paid_irr).max(Decimal::ZERO);
+    let usd_rate = parse_dec(&inv.usd_rate_at_issue);
+    let paid_usd = parse_dec(&inv.paid_usd).max(Decimal::ZERO);
+    let paid_usd_irr = paid_usd * usd_rate;
+    let gold_rate = parse_dec(&inv.gold_rate_at_issue);
+    let paid_gold = parse_dec(&inv.paid_gold_750).max(Decimal::ZERO);
+    let paid_gold_irr = paid_gold * gold_rate;
+    let total_paid = paid_irr + paid_usd_irr + paid_gold_irr;
+    let unpaid = grand - total_paid;
+
     if let Some(cid) = inv.contact_id {
-        let grand = parse_dec(&inv.grand_total);
-        let paid_irr = parse_dec(&inv.paid_irr);
-        let usd_rate = parse_dec(&inv.usd_rate_at_issue);
-        let paid_usd_irr = parse_dec(&inv.paid_usd) * usd_rate;
-        let gold_rate = parse_dec(&inv.gold_rate_at_issue);
-        let paid_gold_irr = parse_dec(&inv.paid_gold_750) * gold_rate;
-        let unpaid = grand - paid_irr - paid_usd_irr - paid_gold_irr;
         if unpaid.abs() > Decimal::ZERO {
             let delta = if inv.invoice_type == "sale" {
                 unpaid
@@ -793,13 +831,308 @@ pub fn add_invoice(conn: &mut Connection, inv: &Invoice) -> Result<i64, String> 
         }
     }
 
+    // Automatic double-entry journal entry linked to invoice
+    if grand > Decimal::ZERO {
+        let entry_no = format!("INV-{}", inv.invoice_no);
+        let ref_type = format!("invoice:{}", inv.invoice_no);
+        let desc = format!(
+            "ثبت خودکار {} ({}) — {}",
+            if inv.invoice_type == "sale" {
+                "فاکتور فروش"
+            } else {
+                "فاکتور خرید"
+            },
+            inv.invoice_no,
+            inv.contact_name
+        );
+
+        let mut lines: Vec<(&str, &str, Decimal, Decimal, &str, Decimal, Decimal)> = Vec::new();
+        if inv.invoice_type == "sale" {
+            let net_rev = (grand - tax).max(Decimal::ZERO);
+            let (rev_code, rev_name) = match inv.category.as_str() {
+                "gold" => ("4101", "فروش طلا و جواهر"),
+                "fx" => ("4104", "سود تسعیر ارز و طلا"),
+                _ => ("4103", "فروش کالا و خدمات"),
+            };
+            if net_rev > Decimal::ZERO {
+                lines.push((rev_code, rev_name, Decimal::ZERO, net_rev, "IRR", Decimal::ZERO, Decimal::ZERO));
+            }
+            if tax > Decimal::ZERO {
+                lines.push(("2102", "مالیات بر ارزش افزوده پرداختنی", Decimal::ZERO, tax, "IRR", Decimal::ZERO, Decimal::ZERO));
+            }
+            if paid_irr > Decimal::ZERO {
+                lines.push(("1101", "صندوق ریالی", paid_irr, Decimal::ZERO, "IRR", Decimal::ZERO, Decimal::ZERO));
+            }
+            if paid_usd_irr > Decimal::ZERO {
+                lines.push(("1103", "صندوق ارزی (دلار USD)", paid_usd_irr, Decimal::ZERO, "USD", paid_usd, Decimal::ZERO));
+            }
+            if paid_gold_irr > Decimal::ZERO {
+                lines.push(("1201", "موجودی طلای ۱۸ عیار (۷۵۰)", paid_gold_irr, Decimal::ZERO, "GOLD_750", Decimal::ZERO, paid_gold));
+            }
+            if unpaid > Decimal::ZERO {
+                lines.push(("1301", "حساب‌های دریافتنی (بدهکاران)", unpaid, Decimal::ZERO, "IRR", Decimal::ZERO, Decimal::ZERO));
+            } else if unpaid < Decimal::ZERO {
+                lines.push(("2101", "حساب‌های پرداختنی (بستانکاران)", Decimal::ZERO, -unpaid, "IRR", Decimal::ZERO, Decimal::ZERO));
+            }
+        } else {
+            let (inv_code, inv_name) = match inv.category.as_str() {
+                "gold" => ("1201", "موجودی طلای ۱۸ عیار (۷۵۰)"),
+                "fx" => ("1103", "صندوق ارزی (دلار USD)"),
+                _ => ("5101", "بهای تمام‌شده کالای فروش‌رفته"),
+            };
+            lines.push((inv_code, inv_name, grand, Decimal::ZERO, "IRR", Decimal::ZERO, Decimal::ZERO));
+            if paid_irr > Decimal::ZERO {
+                lines.push(("1101", "صندوق ریالی", Decimal::ZERO, paid_irr, "IRR", Decimal::ZERO, Decimal::ZERO));
+            }
+            if paid_usd_irr > Decimal::ZERO {
+                lines.push(("1103", "صندوق ارزی (دلار USD)", Decimal::ZERO, paid_usd_irr, "USD", paid_usd, Decimal::ZERO));
+            }
+            if paid_gold_irr > Decimal::ZERO {
+                lines.push(("1201", "موجودی طلای ۱۸ عیار (۷۵۰)", Decimal::ZERO, paid_gold_irr, "GOLD_750", Decimal::ZERO, paid_gold));
+            }
+            if unpaid > Decimal::ZERO {
+                lines.push(("2101", "حساب‌های پرداختنی (بستانکاران)", Decimal::ZERO, unpaid, "IRR", Decimal::ZERO, Decimal::ZERO));
+            } else if unpaid < Decimal::ZERO {
+                lines.push(("1301", "حساب‌های دریافتنی (بدهکاران)", -unpaid, Decimal::ZERO, "IRR", Decimal::ZERO, Decimal::ZERO));
+            }
+        }
+
+        let total_deb: Decimal = lines.iter().map(|l| l.2).sum();
+        let total_cred: Decimal = lines.iter().map(|l| l.3).sum();
+        if lines.len() >= 2 && (total_deb - total_cred).abs() <= Decimal::new(1, 2) {
+            let _ = tx.execute(
+                "INSERT OR IGNORE INTO journal_entries (entry_no, date_jalali, description, reference_type, total_debit, total_credit) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![entry_no, inv.date_jalali, desc, ref_type, fmt_dec(total_deb), fmt_dec(total_cred)],
+            );
+            if let Ok(entry_id) = tx.query_row(
+                "SELECT id FROM journal_entries WHERE entry_no = ?1",
+                params![entry_no],
+                |r| r.get::<_, i64>(0),
+            ) {
+                let _ = tx.execute("DELETE FROM journal_lines WHERE entry_id = ?1", params![entry_id]);
+                for (code, name, deb, cred, cur, fx_amt, gw) in lines {
+                    let _ = tx.execute(
+                        "INSERT INTO journal_lines (entry_id, account_code, account_name, description, debit, credit, currency, fx_amount, gold_weight_750) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                        params![
+                            entry_id,
+                            code,
+                            name,
+                            desc,
+                            fmt_dec(deb),
+                            fmt_dec(cred),
+                            cur,
+                            fmt_dec(fx_amt),
+                            fmt_dec(gw)
+                        ],
+                    );
+                }
+            }
+        }
+    }
+
     tx.commit().map_err(|e| e.to_string())?;
     Ok(invoice_id)
 }
 
-pub fn delete_invoice(conn: &Connection, id: i64) -> Result<(), String> {
-    conn.execute("DELETE FROM invoices WHERE id=?1", params![id])
+pub fn delete_invoice(conn: &mut Connection, id: i64) -> Result<(), String> {
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let row = tx.query_row(
+        "SELECT invoice_no, invoice_type, contact_id, grand_total, paid_irr, paid_usd, paid_gold_750, usd_rate_at_issue, gold_rate_at_issue FROM invoices WHERE id=?1",
+        params![id],
+        |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<i64>>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
+                r.get::<_, String>(6)?,
+                r.get::<_, String>(7)?,
+                r.get::<_, String>(8)?,
+            ))
+        },
+    );
+
+    if let Ok((inv_no, inv_type, contact_id, grand_s, paid_irr_s, paid_usd_s, paid_gold_s, usd_rate_s, gold_rate_s)) = row {
+        // 1. Reverse contact balance delta
+        if let Some(cid) = contact_id {
+            let grand = parse_dec(&grand_s);
+            let paid_irr = parse_dec(&paid_irr_s);
+            let paid_usd_irr = parse_dec(&paid_usd_s) * parse_dec(&usd_rate_s);
+            let paid_gold_irr = parse_dec(&paid_gold_s) * parse_dec(&gold_rate_s);
+            let unpaid = grand - paid_irr - paid_usd_irr - paid_gold_irr;
+            if unpaid.abs() > Decimal::ZERO {
+                let reverse_delta = if inv_type == "sale" { -unpaid } else { unpaid };
+                let current_str: String = tx
+                    .query_row(
+                        "SELECT balance_irr FROM contacts WHERE id=?1",
+                        params![cid],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or_else(|_| "0".to_string());
+                let new_bal = parse_dec(&current_str) + reverse_delta;
+                let _ = tx.execute(
+                    "UPDATE contacts SET balance_irr=?1 WHERE id=?2",
+                    params![fmt_dec(new_bal), cid],
+                );
+            }
+        }
+        // 2. Remove auto-generated gold movement
+        let mov_title = format!("بابت فاکتور {inv_no}");
+        let _ = tx.execute("DELETE FROM gold_movements WHERE title=?1", params![mov_title]);
+        // 3. Remove auto-generated journal entry (cascades journal_lines)
+        let ref_type = format!("invoice:{inv_no}");
+        let _ = tx.execute("DELETE FROM journal_entries WHERE reference_type=?1", params![ref_type]);
+    }
+
+    // 4. Delete invoice (cascades invoice_items)
+    tx.execute("DELETE FROM invoices WHERE id=?1", params![id])
         .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn restore_state(conn: &mut Connection, data: &AppStateData) -> Result<(), String> {
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    tx.execute_batch(
+        "
+        DELETE FROM journal_lines;
+        DELETE FROM journal_entries;
+        DELETE FROM invoice_items;
+        DELETE FROM invoices;
+        DELETE FROM gold_movements;
+        DELETE FROM fx_trades;
+        DELETE FROM contacts;
+        DELETE FROM accounts;
+        ",
+    )
+    .map_err(|e| e.to_string())?;
+
+    let s = &data.settings;
+    tx.execute(
+        "UPDATE settings SET business_name=?1, owner_name=?2, phone=?3, national_id=?4, economic_code=?5, address=?6, default_gold_vat_percent=?7, default_gold_profit_percent=?8, currency_label=?9, invoice_footer_note=?10 WHERE id = 1",
+        params![
+            s.business_name,
+            s.owner_name,
+            s.phone,
+            s.national_id,
+            s.economic_code,
+            s.address,
+            s.default_gold_vat_percent,
+            s.default_gold_profit_percent,
+            s.currency_label,
+            s.invoice_footer_note
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+
+    let r = &data.rates;
+    tx.execute(
+        "UPDATE rates SET usd_rate=?1, eur_rate=?2, aed_rate=?3, gold_750_gram=?4, coin_emami=?5, global_ounce_usd=?6, usdt_rate=?7, paxg_rate=?8, xaut_rate=?9, paxg_usd=?10, xaut_usd=?11, live_source=?12, updated_at=?13 WHERE id = 1",
+        params![
+            r.usd_rate,
+            r.eur_rate,
+            r.aed_rate,
+            r.gold_750_gram,
+            r.coin_emami,
+            r.global_ounce_usd,
+            r.usdt_rate,
+            r.paxg_rate,
+            r.xaut_rate,
+            r.paxg_usd,
+            r.xaut_usd,
+            r.live_source,
+            r.updated_at
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+
+    for a in &data.accounts {
+        tx.execute(
+            "INSERT INTO accounts (code, name, category, currency, description, is_system) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![a.code, a.name, a.category, a.currency, a.description, if a.is_system { 1 } else { 0 }],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+
+    for c in &data.contacts {
+        tx.execute(
+            "INSERT INTO contacts (id, name, kind, phone, national_id, address, balance_irr, balance_usd, balance_gold_750, notes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![c.id, c.name, c.kind, c.phone, c.national_id, c.address, c.balance_irr, c.balance_usd, c.balance_gold_750, c.notes],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+
+    for entry in &data.journal_entries {
+        tx.execute(
+            "INSERT INTO journal_entries (entry_no, date_jalali, description, reference_type, total_debit, total_credit) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![entry.entry_no, entry.date_jalali, entry.description, entry.reference_type, entry.total_debit, entry.total_credit],
+        )
+        .map_err(|e| e.to_string())?;
+        let eid = tx.last_insert_rowid();
+        for l in &entry.lines {
+            tx.execute(
+                "INSERT INTO journal_lines (entry_id, account_code, account_name, description, debit, credit, currency, fx_amount, gold_weight_750) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![eid, l.account_code, l.account_name, l.description, l.debit, l.credit, l.currency, l.fx_amount, l.gold_weight_750],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    }
+
+    for inv in &data.invoices {
+        tx.execute(
+            "INSERT INTO invoices (invoice_no, invoice_type, category, date_jalali, contact_id, contact_name, contact_phone, contact_national_id, contact_address, settlement_mode, usd_rate_at_issue, gold_rate_at_issue, subtotal, discount_total, tax_total, grand_total, paid_irr, paid_usd, paid_gold_750, notes)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
+            params![
+                inv.invoice_no, inv.invoice_type, inv.category, inv.date_jalali, inv.contact_id,
+                inv.contact_name, inv.contact_phone, inv.contact_national_id, inv.contact_address,
+                inv.settlement_mode, inv.usd_rate_at_issue, inv.gold_rate_at_issue, inv.subtotal,
+                inv.discount_total, inv.tax_total, inv.grand_total, inv.paid_irr, inv.paid_usd,
+                inv.paid_gold_750, inv.notes
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        let iid = tx.last_insert_rowid();
+        for it in &inv.items {
+            tx.execute(
+                "INSERT INTO invoice_items (invoice_id, title, item_kind, quantity, weight_gram, purity, weight_750, unit_price, making_fee_percent, making_fee_amount, profit_percent, profit_amount, tax_percent, tax_amount, discount, total_price)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                params![
+                    iid, it.title, it.item_kind, it.quantity, it.weight_gram, it.purity,
+                    it.weight_750, it.unit_price, it.making_fee_percent, it.making_fee_amount,
+                    it.profit_percent, it.profit_amount, it.tax_percent, it.tax_amount,
+                    it.discount, it.total_price
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    }
+
+    for m in &data.gold_movements {
+        tx.execute(
+            "INSERT INTO gold_movements (date_jalali, movement_type, item_type, title, contact_name, gross_weight, purity, weight_750, rate_per_gram_750, total_irr, notes)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![
+                m.date_jalali, m.movement_type, m.item_type, m.title, m.contact_name,
+                m.gross_weight, m.purity, m.weight_750, m.rate_per_gram_750, m.total_irr, m.notes
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+
+    for t in &data.fx_trades {
+        tx.execute(
+            "INSERT INTO fx_trades (date_jalali, trade_type, currency, amount_fx, rate_irr, total_irr, contact_name, notes)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                t.date_jalali, t.trade_type, t.currency, t.amount_fx, t.rate_irr, t.total_irr, t.contact_name, t.notes
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+
+    tx.commit().map_err(|e| e.to_string())?;
     Ok(())
 }
 

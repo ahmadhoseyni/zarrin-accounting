@@ -34,7 +34,46 @@ pub struct MarketRates {
     pub gold_750_gram: String,
     pub coin_emami: String,
     pub global_ounce_usd: String,
+    #[serde(default)]
+    pub usdt_rate: String,
+    #[serde(default)]
+    pub paxg_rate: String,
+    #[serde(default)]
+    pub xaut_rate: String,
+    #[serde(default)]
+    pub paxg_usd: String,
+    #[serde(default)]
+    pub xaut_usd: String,
+    #[serde(default)]
+    pub live_source: String,
     pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LivePriceSnapshot {
+    pub source: String,
+    pub usdt_tmn: String,
+    pub paxg_tmn: String,
+    pub xaut_tmn: String,
+    pub paxg_usd: String,
+    pub xaut_usd: String,
+    pub estimated_gold_750_tmn: String,
+    pub estimated_coin_emami_tmn: String,
+    #[serde(default)]
+    pub market_usd_tmn: String,
+    #[serde(default)]
+    pub market_eur_tmn: String,
+    #[serde(default)]
+    pub market_aed_tmn: String,
+    #[serde(default)]
+    pub market_gold_750_tmn: String,
+    #[serde(default)]
+    pub market_coin_emami_tmn: String,
+    #[serde(default)]
+    pub market_ounce_usd: String,
+    #[serde(default)]
+    pub market_source: String,
+    pub fetched_at: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

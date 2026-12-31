@@ -18,7 +18,32 @@ export interface MarketRates {
   gold_750_gram: string;
   coin_emami: string;
   global_ounce_usd: string;
+  usdt_rate: string;
+  paxg_rate: string;
+  xaut_rate: string;
+  paxg_usd: string;
+  xaut_usd: string;
+  live_source: string;
   updated_at: string;
+}
+
+export interface LivePriceSnapshot {
+  source: string;
+  usdt_tmn: string;
+  paxg_tmn: string;
+  xaut_tmn: string;
+  paxg_usd: string;
+  xaut_usd: string;
+  estimated_gold_750_tmn: string;
+  estimated_coin_emami_tmn: string;
+  market_usd_tmn?: string;
+  market_eur_tmn?: string;
+  market_aed_tmn?: string;
+  market_gold_750_tmn?: string;
+  market_coin_emami_tmn?: string;
+  market_ounce_usd?: string;
+  market_source?: string;
+  fetched_at: string;
 }
 
 export interface Account {

@@ -98,8 +98,18 @@ export default function App() {
     gold_750_gram: '6450000',
     coin_emami: '74500000',
     global_ounce_usd: '2750',
+    usdt_rate: '0',
+    paxg_rate: '0',
+    xaut_rate: '0',
+    paxg_usd: '0',
+    xaut_usd: '0',
+    live_source: 'دستی',
     updated_at: '',
   });
+  const [liveSourcePref, setLiveSourcePref] = useState<'auto' | 'nobitex' | 'wallex'>('auto');
+  const [applyDerivedGold, setApplyDerivedGold] = useState(true);
+  const [fetchingLive, setFetchingLive] = useState(false);
+  const [ledgerContact, setLedgerContact] = useState<Contact | null>(null);
 
   // Settings draft
   const [settingsDraft, setSettingsDraft] = useState<BusinessSettings | null>(null);
@@ -322,6 +332,7 @@ export default function App() {
   const handleSaveRates = async () => {
     const updated: MarketRates = {
       ...ratesDraft,
+      live_source: ratesDraft.live_source || 'دستی',
       updated_at: todayJalali(),
     };
     try {
@@ -330,6 +341,74 @@ export default function App() {
       await reload();
     } catch (e) {
       showToast('err', String(e));
+    }
+  };
+
+  const handleFetchLiveRates = async () => {
+    setFetchingLive(true);
+    try {
+      const snap = await api.fetchLiveRates(liveSourcePref);
+      const mult = state?.settings.currency_label === 'ریال' ? 10 : 1;
+      const scale = (v: string) => {
+        const n = toNum(v);
+        return n > 0 ? String(Math.round(n * mult)) : '0';
+      };
+      const usdtVal = scale(snap.usdt_tmn);
+      const paxgVal = scale(snap.paxg_tmn);
+      const xautVal = scale(snap.xaut_tmn);
+      const marketUsd = scale(snap.market_usd_tmn || '0');
+      const marketEur = scale(snap.market_eur_tmn || '0');
+      const marketAed = scale(snap.market_aed_tmn || '0');
+      const marketGold750 = scale(snap.market_gold_750_tmn || '0');
+      const marketCoin = scale(snap.market_coin_emami_tmn || '0');
+      const estGold750 = scale(snap.estimated_gold_750_tmn);
+      const estCoin = scale(snap.estimated_coin_emami_tmn);
+      const ozUsd =
+        toNum(snap.market_ounce_usd) > 0
+          ? snap.market_ounce_usd!
+          : toNum(snap.paxg_usd) > 0
+            ? snap.paxg_usd
+            : snap.xaut_usd;
+
+      const updated: MarketRates = {
+        ...ratesDraft,
+        usdt_rate: toNum(usdtVal) > 0 ? usdtVal : ratesDraft.usdt_rate,
+        paxg_rate: toNum(paxgVal) > 0 ? paxgVal : ratesDraft.paxg_rate,
+        xaut_rate: toNum(xautVal) > 0 ? xautVal : ratesDraft.xaut_rate,
+        paxg_usd: toNum(snap.paxg_usd) > 0 ? snap.paxg_usd : ratesDraft.paxg_usd,
+        xaut_usd: toNum(snap.xaut_usd) > 0 ? snap.xaut_usd : ratesDraft.xaut_usd,
+        usd_rate:
+          toNum(marketUsd) > 0
+            ? marketUsd
+            : toNum(usdtVal) > 0
+              ? usdtVal
+              : ratesDraft.usd_rate,
+        eur_rate: toNum(marketEur) > 0 ? marketEur : ratesDraft.eur_rate,
+        aed_rate: toNum(marketAed) > 0 ? marketAed : ratesDraft.aed_rate,
+        global_ounce_usd: toNum(ozUsd) > 0 ? ozUsd : ratesDraft.global_ounce_usd,
+        gold_750_gram:
+          toNum(marketGold750) > 0
+            ? marketGold750
+            : applyDerivedGold && toNum(estGold750) > 0
+              ? estGold750
+              : ratesDraft.gold_750_gram,
+        coin_emami:
+          toNum(marketCoin) > 0
+            ? marketCoin
+            : applyDerivedGold && toNum(estCoin) > 0
+              ? estCoin
+              : ratesDraft.coin_emami,
+        live_source: snap.source,
+        updated_at: `${todayJalali()} ${snap.fetched_at}`,
+      };
+      setRatesDraft(updated);
+      await api.saveRates(updated);
+      showToast('ok', `نرخ‌های زنده با موفقیت از ${snap.source} دریافت و ذخیره شد.`);
+      await reload();
+    } catch (e) {
+      showToast('err', `خطا در دریافت نرخ زنده: ${String(e)}`);
+    } finally {
+      setFetchingLive(false);
     }
   };
 
@@ -657,22 +736,38 @@ export default function App() {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Live Rates Bar */}
         <header className="no-print bg-white/85 backdrop-blur-md border-b border-amber-200/50 px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-          <div className="flex flex-wrap items-center gap-4 text-xs">
-            <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-lg">
               <Gem className="w-3.5 h-3.5 text-amber-600" />
               <span className="text-slate-600">گرم ۷۵۰:</span>
               <span className="font-bold text-slate-900 tabular-nums">
                 {fmtMoney(state.rates.gold_750_gram)} {unit}
               </span>
             </div>
-            <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg">
+            <div className="flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-lg">
               <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
-              <span className="text-slate-600">دلار:</span>
+              <span className="text-slate-600">تتر/دلار:</span>
               <span className="font-bold text-slate-900 tabular-nums">
-                {fmtMoney(state.rates.usd_rate)} {unit}
+                {fmtMoney(toNum(state.rates.usdt_rate) > 0 ? state.rates.usdt_rate : state.rates.usd_rate)} {unit}
               </span>
             </div>
-            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg">
+            {toNum(state.rates.paxg_rate) > 0 && (
+              <div className="flex items-center gap-1.5 bg-yellow-50 border border-yellow-300/80 px-2.5 py-1.5 rounded-lg">
+                <span className="text-slate-600">PAXG:</span>
+                <span className="font-bold text-slate-900 tabular-nums">
+                  {fmtMoney(state.rates.paxg_rate)} {unit}
+                </span>
+              </div>
+            )}
+            {toNum(state.rates.xaut_rate) > 0 && (
+              <div className="flex items-center gap-1.5 bg-teal-50 border border-teal-200 px-2.5 py-1.5 rounded-lg">
+                <span className="text-slate-600">XAUT:</span>
+                <span className="font-bold text-slate-900 tabular-nums">
+                  {fmtMoney(state.rates.xaut_rate)} {unit}
+                </span>
+              </div>
+            )}
+            <div className="hidden lg:flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg">
               <span className="text-slate-600">مظنه مثقال:</span>
               <span className="font-bold text-slate-900 tabular-nums">
                 {fmtMoney(gram750ToMazeneh(toNum(state.rates.gold_750_gram)))} {unit}
@@ -680,13 +775,23 @@ export default function App() {
             </div>
           </div>
 
-          <button
-            onClick={reload}
-            className="flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg transition"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            بروزرسانی
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleFetchLiveRates}
+              disabled={fetchingLive}
+              className="flex items-center gap-1.5 text-xs bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-slate-950 font-bold px-3 py-1.5 rounded-lg transition shadow-sm"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${fetchingLive ? 'animate-spin' : ''}`} />
+              {fetchingLive ? 'در حال دریافت...' : 'نرخ زنده (نوبیتکس/والکس)'}
+            </button>
+            <button
+              onClick={reload}
+              className="flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg transition"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              بازخوانی
+            </button>
+          </div>
         </header>
 
         {/* Toast */}
@@ -786,11 +891,81 @@ export default function App() {
               </div>
 
               {/* Quick Market Rates Editor */}
-              <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-bold text-slate-900">بروزرسانی سریع نرخ‌های روز بازار</h3>
-                  <span className="text-xs text-slate-400">آخرین بروزرسانی: {state.rates.updated_at}</span>
+              <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-bold text-slate-900">بروزرسانی نرخ‌های روز بازار و قیمت زنده صرافی</h3>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      آخرین بروزرسانی: <span className="tabular-nums font-semibold">{state.rates.updated_at}</span>
+                      {' • '}منبع: <span className="text-amber-700 font-semibold">{state.rates.live_source || 'دستی'}</span>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={liveSourcePref}
+                      onChange={(e) => setLiveSourcePref(e.target.value as 'auto' | 'nobitex' | 'wallex')}
+                      className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
+                    >
+                      <option value="auto">خودکار (نوبیتکس ← والکس)</option>
+                      <option value="nobitex">فقط نوبیتکس (Nobitex)</option>
+                      <option value="wallex">فقط والکس (Wallex)</option>
+                    </select>
+                    <button
+                      onClick={handleFetchLiveRates}
+                      disabled={fetchingLive}
+                      className="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-slate-950 text-xs font-bold px-3.5 py-2 rounded-xl transition shadow-sm"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${fetchingLive ? 'animate-spin' : ''}`} />
+                      {fetchingLive ? 'در حال دریافت...' : 'دریافت نرخ زنده'}
+                    </button>
+                  </div>
                 </div>
+
+                {/* Live Crypto Gold Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-amber-50/50 border border-amber-200/70 rounded-xl p-3">
+                  <div className="flex items-center justify-between bg-white rounded-lg px-3 py-2 border border-slate-200/80">
+                    <div>
+                      <div className="text-[11px] text-slate-500">تتر (USDT)</div>
+                      <div className="font-bold text-sm tabular-nums text-emerald-700">
+                        {toNum(ratesDraft.usdt_rate) > 0 ? `${fmtMoney(ratesDraft.usdt_rate)} ${unit}` : 'ثبت نشده'}
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">معادل دلار</span>
+                  </div>
+                  <div className="flex items-center justify-between bg-white rounded-lg px-3 py-2 border border-slate-200/80">
+                    <div>
+                      <div className="text-[11px] text-slate-500">پکس‌گلد (PAXG)</div>
+                      <div className="font-bold text-sm tabular-nums text-amber-800">
+                        {toNum(ratesDraft.paxg_rate) > 0 ? `${fmtMoney(ratesDraft.paxg_rate)} ${unit}` : 'ثبت نشده'}
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-mono bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">
+                      {toNum(ratesDraft.paxg_usd) > 0 ? `$${ratesDraft.paxg_usd}` : '۱ اونس'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between bg-white rounded-lg px-3 py-2 border border-slate-200/80">
+                    <div>
+                      <div className="text-[11px] text-slate-500">تترگلد (XAUT)</div>
+                      <div className="font-bold text-sm tabular-nums text-teal-800">
+                        {toNum(ratesDraft.xaut_rate) > 0 ? `${fmtMoney(ratesDraft.xaut_rate)} ${unit}` : 'ثبت نشده'}
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-mono bg-teal-100 text-teal-900 px-2 py-0.5 rounded-full">
+                      {toNum(ratesDraft.xaut_usd) > 0 ? `$${ratesDraft.xaut_usd}` : '۱ اونس'}
+                    </span>
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={applyDerivedGold}
+                    onChange={(e) => setApplyDerivedGold(e.target.checked)}
+                    className="rounded border-slate-300 text-amber-500 focus:ring-amber-400"
+                  />
+                  محاسبه خودکار نرخ طلا ۱۸ عیار و سکه امامی (ذاتی/بدون حباب) از روی قیمت اونس پکس‌گلد / تترگلد هنگام دریافت زنده
+                </label>
+
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
                   {[
                     { key: 'gold_750_gram', label: 'طلا ۱۸ عیار (گرم)' },
@@ -813,12 +988,12 @@ export default function App() {
                     </div>
                   ))}
                 </div>
-                <div className="mt-4 flex justify-end">
+                <div className="flex justify-end">
                   <button
                     onClick={handleSaveRates}
                     className="bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold px-4 py-2 rounded-xl transition"
                   >
-                    ذخیره نرخ‌های روز
+                    ذخیره نرخ‌های دستی
                   </button>
                 </div>
               </div>
@@ -2028,11 +2203,33 @@ export default function App() {
           {/* ================= CONTACTS ================= */}
           {tab === 'contacts' && (
             <div className="space-y-6">
-              <div>
-                <h2 className="text-xl font-extrabold">اشخاص و طرف‌های حساب</h2>
-                <p className="text-xs text-slate-500">
-                  نگهداری هم‌زمان مانده ریالی، مانده دلاری (USD) و مانده وزنی طلا (گرم ۷۵۰) برای هر شخص
-                </p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-extrabold">اشخاص و طرف‌های حساب</h2>
+                  <p className="text-xs text-slate-500">
+                    نگهداری هم‌زمان مانده ریالی، مانده دلاری (USD) و مانده وزنی طلا (گرم ۷۵۰) برای هر شخص به‌همراه صورتحساب ریزگردش
+                  </p>
+                </div>
+                <button
+                  onClick={() =>
+                    exportToCsv(
+                      `contacts-${todayJalali().replace(/\//g, '-')}`,
+                      ['نام', 'دسته', 'تلفن', `مانده ${unit}`, 'مانده دلاری', 'مانده طلا ۷۵۰'],
+                      state.contacts.map((c) => [
+                        c.name,
+                        CONTACT_KIND_LABELS[c.kind] || c.kind,
+                        c.phone,
+                        c.balance_irr,
+                        c.balance_usd,
+                        c.balance_gold_750,
+                      ])
+                    )
+                  }
+                  className="flex items-center gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-xl font-semibold"
+                >
+                  <Download className="w-4 h-4" />
+                  خروجی Excel (CSV)
+                </button>
               </div>
 
               <form
@@ -2094,6 +2291,7 @@ export default function App() {
                       <th className="py-2 text-center">مانده {unit}</th>
                       <th className="py-2 text-center">مانده دلاری</th>
                       <th className="py-2 text-center">مانده طلا (۷۵۰)</th>
+                      <th className="py-2 text-center">صورتحساب</th>
                       <th className="py-2 w-10"></th>
                     </tr>
                   </thead>
@@ -2111,6 +2309,14 @@ export default function App() {
                         </td>
                         <td className="py-2.5 text-center tabular-nums text-amber-700 font-bold">
                           {fmtWeight(c.balance_gold_750)} g
+                        </td>
+                        <td className="py-2.5 text-center">
+                          <button
+                            onClick={() => setLedgerContact(c)}
+                            className="inline-flex items-center gap-1 text-xs bg-amber-100 text-amber-900 hover:bg-amber-200 px-2.5 py-1 rounded-lg font-medium"
+                          >
+                            ریزگردش
+                          </button>
                         </td>
                         <td className="py-2.5 text-center">
                           <button
@@ -2366,24 +2572,55 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-4 border-t border-slate-200">
-                  <button
-                    onClick={() => {
-                      const blob = new Blob([JSON.stringify(state, null, 2)], {
-                        type: 'application/json',
-                      });
-                      const url = URL.createObjectURL(blob);
-                      const a = document.createElement('a');
-                      a.href = url;
-                      a.download = `zarrin-backup-${todayJalali().replace(/\//g, '-')}.json`;
-                      a.click();
-                      URL.revokeObjectURL(url);
-                    }}
-                    className="flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-3.5 py-2 rounded-xl"
-                  >
-                    <Download className="w-4 h-4" />
-                    دانلود پشتیبان JSON
-                  </button>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-slate-200">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => {
+                        const blob = new Blob([JSON.stringify(state, null, 2)], {
+                          type: 'application/json',
+                        });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `zarrin-backup-${todayJalali().replace(/\//g, '-')}.json`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      className="flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-3.5 py-2 rounded-xl"
+                    >
+                      <Download className="w-4 h-4" />
+                      دانلود پشتیبان JSON
+                    </button>
+                    <label className="flex items-center gap-1.5 text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold px-3.5 py-2 rounded-xl cursor-pointer">
+                      <RefreshCw className="w-4 h-4" />
+                      بازیابی پشتیبان JSON
+                      <input
+                        type="file"
+                        accept="application/json,.json"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file) return;
+                          if (!window.confirm('با بازیابی فایل پشتیبان، اطلاعات فعلی جایگزین می‌شوند. ادامه می‌دهید؟')) {
+                            return;
+                          }
+                          try {
+                            const text = await file.text();
+                            const parsed = JSON.parse(text) as AppStateData;
+                            if (!parsed.settings || !Array.isArray(parsed.accounts)) {
+                              throw new Error('ساختار فایل پشتیبان نامعتبر است.');
+                            }
+                            await api.restoreState(parsed);
+                            showToast('ok', 'فایل پشتیبان با موفقیت بازیابی شد.');
+                            await reload();
+                          } catch (err) {
+                            showToast('err', `خطا در بازیابی پشتیبان: ${String(err)}`);
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
                   <button
                     onClick={async () => {
                       await api.saveSettings(settingsDraft);
@@ -2415,6 +2652,125 @@ export default function App() {
           settings={state.settings}
           onClose={() => setPrintInvoice(null)}
         />
+      )}
+
+      {/* Contact Ledger / Statement Modal */}
+      {ledgerContact && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-start justify-center overflow-y-auto p-4">
+          <div className="w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-6">
+            <div className="flex items-center justify-between px-5 py-3.5 bg-slate-900 text-white">
+              <div>
+                <div className="font-bold text-base">صورتحساب و ریزگردش: {ledgerContact.name}</div>
+                <div className="text-[11px] text-amber-300">
+                  مانده {unit}: {fmtMoney(ledgerContact.balance_irr)} • دلار: {fmtMoney(ledgerContact.balance_usd, 2)} $ • طلا ۷۵۰: {fmtWeight(ledgerContact.balance_gold_750)} گرم
+                </div>
+              </div>
+              <button
+                onClick={() => setLedgerContact(null)}
+                className="text-xs bg-slate-800 hover:bg-red-600 px-3 py-1.5 rounded-lg transition"
+              >
+                بستن
+              </button>
+            </div>
+            <div className="p-5 space-y-5 text-sm">
+              <div>
+                <h4 className="font-bold text-slate-800 mb-2">فاکتورها</h4>
+                {(() => {
+                  const invs = state.invoices.filter(
+                    (i) => i.contact_id === ledgerContact.id || i.contact_name === ledgerContact.name
+                  );
+                  if (invs.length === 0) return <p className="text-xs text-slate-400">فاکتوری برای این شخص ثبت نشده است.</p>;
+                  return (
+                    <table className="w-full text-xs border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-slate-500">
+                          <th className="py-1.5 text-right">شماره</th>
+                          <th className="py-1.5 text-right">نوع</th>
+                          <th className="py-1.5 text-right">تاریخ</th>
+                          <th className="py-1.5 text-center">جمع کل ({unit})</th>
+                          <th className="py-1.5 text-center">پرداختی ({unit})</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {invs.map((inv) => (
+                          <tr key={inv.id} className="border-b border-slate-100">
+                            <td className="py-1.5 font-semibold tabular-nums">{inv.invoice_no}</td>
+                            <td className="py-1.5">{inv.invoice_type === 'sale' ? 'فروش' : 'خرید'}</td>
+                            <td className="py-1.5 tabular-nums">{inv.date_jalali}</td>
+                            <td className="py-1.5 text-center tabular-nums font-bold">{fmtMoney(inv.grand_total)}</td>
+                            <td className="py-1.5 text-center tabular-nums">{fmtMoney(inv.paid_irr)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  );
+                })()}
+              </div>
+
+              <div>
+                <h4 className="font-bold text-slate-800 mb-2">گردش‌های وزنی طلا</h4>
+                {(() => {
+                  const movs = state.gold_movements.filter((m) => m.contact_name === ledgerContact.name);
+                  if (movs.length === 0) return <p className="text-xs text-slate-400">گردش طلایی برای این شخص ثبت نشده است.</p>;
+                  return (
+                    <table className="w-full text-xs border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-slate-500">
+                          <th className="py-1.5 text-right">تاریخ</th>
+                          <th className="py-1.5 text-right">شرح</th>
+                          <th className="py-1.5 text-center">نوع</th>
+                          <th className="py-1.5 text-center">وزن ۷۵۰ (گرم)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {movs.map((m) => (
+                          <tr key={m.id} className="border-b border-slate-100">
+                            <td className="py-1.5 tabular-nums">{m.date_jalali}</td>
+                            <td className="py-1.5">{m.title}</td>
+                            <td className="py-1.5 text-center">{m.movement_type === 'in' ? 'ورود' : 'خروج'}</td>
+                            <td className="py-1.5 text-center tabular-nums font-bold text-amber-700">{fmtWeight(m.weight_750)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  );
+                })()}
+              </div>
+
+              <div>
+                <h4 className="font-bold text-slate-800 mb-2">معاملات ارزی</h4>
+                {(() => {
+                  const trades = state.fx_trades.filter((t) => t.contact_name === ledgerContact.name);
+                  if (trades.length === 0) return <p className="text-xs text-slate-400">معامله ارزی برای این شخص ثبت نشده است.</p>;
+                  return (
+                    <table className="w-full text-xs border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-slate-500">
+                          <th className="py-1.5 text-right">تاریخ</th>
+                          <th className="py-1.5 text-center">نوع</th>
+                          <th className="py-1.5 text-center">ارز</th>
+                          <th className="py-1.5 text-center">مقدار</th>
+                          <th className="py-1.5 text-center">مبلغ ({unit})</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {trades.map((t) => (
+                          <tr key={t.id} className="border-b border-slate-100">
+                            <td className="py-1.5 tabular-nums">{t.date_jalali}</td>
+                            <td className="py-1.5 text-center">{t.trade_type === 'buy' ? 'خرید' : 'فروش'}</td>
+                            <td className="py-1.5 text-center font-mono">{t.currency}</td>
+                            <td className="py-1.5 text-center tabular-nums">{fmtMoney(t.amount_fx, 2)}</td>
+                            <td className="py-1.5 text-center tabular-nums font-bold">{fmtMoney(t.total_irr)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  );
+                })()}
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
