@@ -10,9 +10,12 @@ export interface BusinessSettings {
   currency_label: string;
   invoice_footer_note: string;
   font_family: string;
+  font_size_px?: string;
   price_source: 'auto' | 'nobitex' | 'wallex' | 'custom' | string;
   custom_api_url: string;
   market_price_enabled: boolean;
+  market_price_source?: 'tgju' | 'custom' | 'none' | string;
+  market_custom_api_url?: string;
 }
 
 export interface MarketRates {

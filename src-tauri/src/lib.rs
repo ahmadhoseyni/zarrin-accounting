@@ -120,8 +120,17 @@ async fn fetch_live_rates(
     source: Option<String>,
     custom_url: Option<String>,
     include_market: Option<bool>,
+    market_source: Option<String>,
+    market_custom_url: Option<String>,
 ) -> Result<LivePriceSnapshot, String> {
-    live_rates::fetch_live_rates(source, custom_url, include_market).await
+    live_rates::fetch_live_rates(
+        source,
+        custom_url,
+        include_market,
+        market_source,
+        market_custom_url,
+    )
+    .await
 }
 
 #[tauri::command]

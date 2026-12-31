@@ -290,6 +290,8 @@ pub async fn fetch_live_rates(
     source_pref: Option<String>,
     custom_url: Option<String>,
     include_market: Option<bool>,
+    market_source_pref: Option<String>,
+    market_custom_url: Option<String>,
 ) -> Result<LivePriceSnapshot, String> {
     let client = Client::builder()
         .timeout(Duration::from_secs(12))
@@ -299,12 +301,10 @@ pub async fn fetch_live_rates(
 
     let pref = source_pref.as_deref().unwrap_or("auto");
     let fetch_market = include_market.unwrap_or(true);
-
-    if pref == "custom" {
-        return fetch_custom_json(&client, custom_url.as_deref().unwrap_or("")).await;
-    }
+    let m_pref = market_source_pref.as_deref().unwrap_or(if fetch_market { "tgju" } else { "none" });
 
     let crypto_res = match pref {
+        "custom" => fetch_custom_json(&client, custom_url.as_deref().unwrap_or("")).await,
         "nobitex" => fetch_nobitex(&client).await,
         "wallex" => fetch_wallex(&client).await,
         _ => match fetch_nobitex(&client).await {
@@ -315,25 +315,44 @@ pub async fn fetch_live_rates(
         },
     };
 
-    if !fetch_market {
+    if !fetch_market || m_pref == "none" {
         return crypto_res;
     }
 
-    let market_res = fetch_tgju(&client).await;
+    let market_res = if m_pref == "custom" {
+        match fetch_custom_json(&client, market_custom_url.as_deref().unwrap_or("")).await {
+            Ok(s) => Ok((
+                TgjuData {
+                    usd_tmn: s.market_usd_tmn.parse().unwrap_or(0.0),
+                    eur_tmn: s.market_eur_tmn.parse().unwrap_or(0.0),
+                    aed_tmn: s.market_aed_tmn.parse().unwrap_or(0.0),
+                    gold_750_tmn: s.market_gold_750_tmn.parse().unwrap_or(0.0),
+                    coin_emami_tmn: s.market_coin_emami_tmn.parse().unwrap_or(0.0),
+                    ounce_usd: s.market_ounce_usd.parse().unwrap_or(0.0),
+                },
+                s.source,
+            )),
+            Err(e) => Err(e),
+        }
+    } else {
+        fetch_tgju(&client)
+            .await
+            .map(|tg| (tg, "شبکه طلا و ارز (TGJU)".to_string()))
+    };
 
     match (crypto_res, market_res) {
-        (Ok(mut snap), Ok(tg)) => {
+        (Ok(mut snap), Ok((tg, m_label))) => {
             snap.market_usd_tmn = format!("{}", tg.usd_tmn.round() as i64);
             snap.market_eur_tmn = format!("{}", tg.eur_tmn.round() as i64);
             snap.market_aed_tmn = format!("{}", tg.aed_tmn.round() as i64);
             snap.market_gold_750_tmn = format!("{}", tg.gold_750_tmn.round() as i64);
             snap.market_coin_emami_tmn = format!("{}", tg.coin_emami_tmn.round() as i64);
             snap.market_ounce_usd = format!("{:.2}", tg.ounce_usd);
-            snap.market_source = "شبکه طلا و ارز (TGJU)".to_string();
+            snap.market_source = m_label;
             Ok(snap)
         }
         (Ok(snap), Err(_)) => Ok(snap),
-        (Err(_), Ok(tg)) => Ok(LivePriceSnapshot {
+        (Err(_), Ok((tg, m_label))) => Ok(LivePriceSnapshot {
             source: "ناموفق".to_string(),
             usdt_tmn: "0".to_string(),
             paxg_tmn: "0".to_string(),
@@ -348,7 +367,7 @@ pub async fn fetch_live_rates(
             market_gold_750_tmn: format!("{}", tg.gold_750_tmn.round() as i64),
             market_coin_emami_tmn: format!("{}", tg.coin_emami_tmn.round() as i64),
             market_ounce_usd: format!("{:.2}", tg.ounce_usd),
-            market_source: "شبکه طلا و ارز (TGJU)".to_string(),
+            market_source: m_label,
             fetched_at: Local::now().format("%H:%M:%S").to_string(),
         }),
         (Err(e1), Err(e2)) => Err(format!("{e1} | {e2}")),

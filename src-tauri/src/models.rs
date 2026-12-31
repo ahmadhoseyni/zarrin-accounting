@@ -26,20 +26,34 @@ pub struct BusinessSettings {
     pub invoice_footer_note: String,
     #[serde(default = "default_font_family")]
     pub font_family: String,
+    #[serde(default = "default_font_size_px")]
+    pub font_size_px: String,
     #[serde(default = "default_price_source")]
     pub price_source: String,
     #[serde(default)]
     pub custom_api_url: String,
     #[serde(default = "default_true")]
     pub market_price_enabled: bool,
+    #[serde(default = "default_market_price_source")]
+    pub market_price_source: String,
+    #[serde(default)]
+    pub market_custom_api_url: String,
 }
 
 fn default_font_family() -> String {
-    "B Nazanin".to_string()
+    "Estedad".to_string()
+}
+
+fn default_font_size_px() -> String {
+    "16".to_string()
 }
 
 fn default_price_source() -> String {
     "auto".to_string()
+}
+
+fn default_market_price_source() -> String {
+    "tgju".to_string()
 }
 
 fn default_true() -> bool {

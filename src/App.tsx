@@ -75,12 +75,16 @@ const CONTACT_KIND_LABELS: Record<string, string> = {
 };
 
 const FONT_OPTIONS: { value: string; label: string }[] = [
+  { value: 'Estedad', label: 'استعداد (Estedad) — پیش‌فرض، مدرن و بسیار خوانا' },
+  { value: 'Shabnam', label: 'شبنم (Shabnam) — محبوب در اپلیکیشن‌های ایرانی' },
+  { value: 'Sahel', label: 'ساحل (Sahel) — رسمی و متین' },
+  { value: 'Samim', label: 'صمیم (Samim) — نرم و خوش‌خوان' },
+  { value: 'IRANYekan', label: 'ایران‌یکان (IRANYekan) — مدرن سازمانی' },
   { value: 'B Nazanin', label: 'بی نازنین (B Nazanin) — کلاسیک و رسمی' },
-  { value: 'B Mitra', label: 'بی میترا (B Mitra) — خوانا و اداری' },
-  { value: 'B Roya', label: 'بی رویا (B Roya) — نرم و تمیز' },
+  { value: 'B Mitra', label: 'بی میترا (B Mitra) — اداری' },
+  { value: 'B Roya', label: 'بی رویا (B Roya) — تمیز' },
   { value: 'B Zar', label: 'بی زر (B Zar) — سنتی و حسابداری' },
   { value: 'B Yekan', label: 'بی یکان (B Yekan) — رابط کاربری کلاسیک' },
-  { value: 'IRANYekan', label: 'ایران‌یکان (IRANYekan) — مدرن سازمانی' },
   { value: 'Tahoma', label: 'تاهوما (Tahoma) — سبک کلاسیک ویندوز' },
   { value: 'B Lotus', label: 'بی لوتوس (B Lotus)' },
 ];
@@ -90,6 +94,12 @@ const SOURCE_LABELS: Record<string, string> = {
   nobitex: 'نوبیتکس (Nobitex)',
   wallex: 'والکس (Wallex)',
   custom: 'API سفارشی (JSON)',
+};
+
+const MARKET_SOURCE_LABELS: Record<string, string> = {
+  tgju: 'شبکه طلا و ارز (TGJU)',
+  custom: 'API سفارشی (JSON)',
+  none: 'غیرفعال (ثبت دستی)',
 };
 
 const GOLD_TYPE_LABELS: Record<string, string> = {
@@ -280,14 +290,16 @@ export default function App() {
     reload();
   }, []);
 
-  // Apply chosen Persian font globally (including print modal)
+  // Apply chosen Persian font and size globally (including print modal)
   useEffect(() => {
-    const chosen = settingsDraft?.font_family || state?.settings.font_family || 'B Nazanin';
+    const chosen = settingsDraft?.font_family || state?.settings.font_family || 'Estedad';
+    const sizeNum = Math.min(22, Math.max(13, toNum(settingsDraft?.font_size_px || state?.settings.font_size_px || '16') || 16));
     document.documentElement.style.setProperty(
       '--app-font',
-      `"${chosen}", 'B Nazanin', 'Tahoma', 'Segoe UI', sans-serif`
+      `"${chosen}", 'Estedad', 'Shabnam', 'Tahoma', sans-serif`
     );
-  }, [settingsDraft?.font_family, state?.settings.font_family]);
+    document.documentElement.style.setProperty('--app-font-size', `${sizeNum}px`);
+  }, [settingsDraft?.font_family, settingsDraft?.font_size_px, state?.settings.font_family, state?.settings.font_size_px]);
 
   // Computed KPIs
   const kpis = useMemo(() => {
@@ -380,9 +392,10 @@ export default function App() {
     try {
       const src = liveSourcePref;
       const customUrl = settingsDraft?.custom_api_url || state?.settings.custom_api_url || '';
-      const includeMarket =
-        settingsDraft?.market_price_enabled ?? state?.settings.market_price_enabled ?? true;
-      const snap = await api.fetchLiveRates(src, customUrl, includeMarket);
+      const marketSrc = (settingsDraft?.market_price_source || state?.settings.market_price_source || 'tgju') as 'tgju' | 'custom' | 'none';
+      const marketCustomUrl = settingsDraft?.market_custom_api_url || state?.settings.market_custom_api_url || '';
+      const includeMarket = marketSrc !== 'none';
+      const snap = await api.fetchLiveRates(src, customUrl, includeMarket, marketSrc, marketCustomUrl);
       const mult = state?.settings.currency_label === 'ریال' ? 10 : 1;
       const scale = (v: string) => {
         const n = toNum(v);
@@ -2683,15 +2696,15 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+              <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-5">
                 <h3 className="font-bold text-slate-900 text-sm border-b border-slate-200 pb-2">
-                  ظاهر، فونت و منابع قیمت زنده
+                  ظاهر، فونت و اندازه نوشته‌ها
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs text-slate-500 mb-1">فونت کل نرم‌افزار (و فاکتورها)</label>
                     <select
-                      value={settingsDraft.font_family || 'B Nazanin'}
+                      value={settingsDraft.font_family || 'Estedad'}
                       onChange={(e) =>
                         setSettingsDraft({ ...settingsDraft, font_family: e.target.value })
                       }
@@ -2703,64 +2716,148 @@ export default function App() {
                         </option>
                       ))}
                     </select>
-                    <div className="mt-2 p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700">
-                      پیش‌نمایش: فاکتور فروش طلای ۱۸ عیار — مبلغ ۱٬۲۵۰٬۰۰۰ {settingsDraft.currency_label}
-                    </div>
                   </div>
                   <div>
-                    <label className="block text-xs text-slate-500 mb-1">کارگزاری / منبع پیش‌فرض قیمت زنده</label>
-                    <select
-                      value={settingsDraft.price_source || 'auto'}
-                      onChange={(e) => {
-                        const v = e.target.value as 'auto' | 'nobitex' | 'wallex' | 'custom';
-                        setSettingsDraft({ ...settingsDraft, price_source: v });
-                        setLiveSourcePref(v);
-                      }}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
-                    >
-                      <option value="auto">{SOURCE_LABELS.auto}</option>
-                      <option value="nobitex">{SOURCE_LABELS.nobitex}</option>
-                      <option value="wallex">{SOURCE_LABELS.wallex}</option>
-                      <option value="custom">{SOURCE_LABELS.custom}</option>
-                    </select>
-                    <label className="flex items-center gap-2 text-xs text-slate-600 mt-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={settingsDraft.market_price_enabled ?? true}
-                        onChange={(e) =>
-                          setSettingsDraft({ ...settingsDraft, market_price_enabled: e.target.checked })
-                        }
-                        className="rounded border-slate-300 text-amber-500 focus:ring-amber-400"
-                      />
-                      دریافت هم‌زمان نرخ بازار ایران (دلار، طلا ۱۸ عیار و سکه) از شبکه طلا و ارز (TGJU)
-                    </label>
-                  </div>
-                  <div className="md:col-span-2">
                     <label className="block text-xs text-slate-500 mb-1">
-                      آدرس API سفارشی (JSON) — اختیاری (وقتی منبع روی «API سفارشی» باشد)
+                      اندازه فونت برنامه: <span className="font-bold text-slate-900 tabular-nums">{settingsDraft.font_size_px || '16'}px</span>
                     </label>
                     <input
-                      dir="ltr"
-                      value={settingsDraft.custom_api_url || ''}
+                      type="range"
+                      min={13}
+                      max={21}
+                      step={0.5}
+                      value={toNum(settingsDraft.font_size_px || '16') || 16}
                       onChange={(e) =>
-                        setSettingsDraft({ ...settingsDraft, custom_api_url: e.target.value })
+                        setSettingsDraft({ ...settingsDraft, font_size_px: e.target.value })
                       }
-                      placeholder="https://example.com/api/prices.json"
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono"
+                      className="w-full accent-amber-500 cursor-pointer"
                     />
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      کلیدهای قابل شناسایی خودکار در خروجی JSON:{' '}
-                      <span dir="ltr" className="font-mono text-slate-700">
-                        usd / usdt / paxg / xaut / gold_750 / coin_emami / ounce_usd
-                      </span>{' '}
-                      (یا ساختار{' '}
-                      <span dir="ltr" className="font-mono text-slate-700">
-                        price_dollar_rl / geram18 / sekee / ons
-                      </span>
-                      ). نام منبع دقیق در داشبورد نمایش داده می‌شود تا قیمت‌ها با هم قاطی نشوند.
-                    </p>
+                    <div className="flex flex-wrap gap-1.5 mt-1.5">
+                      {[
+                        { label: 'کوچک (14)', val: '14' },
+                        { label: 'معمولی (16)', val: '16' },
+                        { label: 'بزرگ (18)', val: '18' },
+                        { label: 'خیلی بزرگ (20)', val: '20' },
+                      ].map((p) => (
+                        <button
+                          key={p.val}
+                          type="button"
+                          onClick={() => setSettingsDraft({ ...settingsDraft, font_size_px: p.val })}
+                          className={`text-[11px] px-2.5 py-1 rounded-lg border transition ${
+                            (settingsDraft.font_size_px || '16') === p.val
+                              ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-800">
+                  پیش‌نمایش زنده: فاکتور فروش طلای ۱۸ عیار — مبلغ ۱۲٬۵۰۰٬۰۰۰ {settingsDraft.currency_label} (دلار: ۲۹۳٬۵۰۰)
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-5">
+                <h3 className="font-bold text-slate-900 text-sm border-b border-slate-200 pb-2">
+                  تنظیم جداگانه منابع دریافت قیمت زنده (برای جلوگیری از تداخل قیمت‌ها)
+                </h3>
+
+                {/* 1. Crypto Source */}
+                <div className="p-4 rounded-xl bg-emerald-50/50 border border-emerald-200 space-y-3">
+                  <div className="font-bold text-xs text-emerald-900">
+                    ۱. مرجع قیمت ارز دیجیتال (تتر USDT، پکس‌گلد PAXG، تترگلد XAUT)
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] text-slate-600 mb-1">انتخاب کارگزاری / منبع</label>
+                      <select
+                        value={settingsDraft.price_source || 'auto'}
+                        onChange={(e) => {
+                          const v = e.target.value as 'auto' | 'nobitex' | 'wallex' | 'custom';
+                          setSettingsDraft({ ...settingsDraft, price_source: v });
+                          setLiveSourcePref(v);
+                        }}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
+                      >
+                        <option value="auto">{SOURCE_LABELS.auto}</option>
+                        <option value="nobitex">{SOURCE_LABELS.nobitex}</option>
+                        <option value="wallex">{SOURCE_LABELS.wallex}</option>
+                        <option value="custom">{SOURCE_LABELS.custom}</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-600 mb-1">
+                        آدرس API سفارشی JSON (برای تتر / پکس‌گلد / تترگلد)
+                      </label>
+                      <input
+                        dir="ltr"
+                        value={settingsDraft.custom_api_url || ''}
+                        onChange={(e) =>
+                          setSettingsDraft({ ...settingsDraft, custom_api_url: e.target.value })
+                        }
+                        placeholder="https://example.com/api/crypto.json"
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono bg-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Iran Free Market Source */}
+                <div className="p-4 rounded-xl bg-amber-50/60 border border-amber-200 space-y-3">
+                  <div className="font-bold text-xs text-amber-950">
+                    ۲. مرجع قیمت بازار آزاد ایران (دلار آزاد، یورو، درهم، طلای ۱۸ عیار، سکه امامی)
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] text-slate-600 mb-1">انتخاب مرجع بازار آزاد</label>
+                      <select
+                        value={settingsDraft.market_price_source || 'tgju'}
+                        onChange={(e) => {
+                          const v = e.target.value as 'tgju' | 'custom' | 'none';
+                          setSettingsDraft({
+                            ...settingsDraft,
+                            market_price_source: v,
+                            market_price_enabled: v !== 'none',
+                          });
+                        }}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
+                      >
+                        <option value="tgju">{MARKET_SOURCE_LABELS.tgju}</option>
+                        <option value="custom">{MARKET_SOURCE_LABELS.custom}</option>
+                        <option value="none">{MARKET_SOURCE_LABELS.none}</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-600 mb-1">
+                        آدرس API سفارشی JSON (برای دلار / طلا ۱۸ / سکه)
+                      </label>
+                      <input
+                        dir="ltr"
+                        value={settingsDraft.market_custom_api_url || ''}
+                        onChange={(e) =>
+                          setSettingsDraft({ ...settingsDraft, market_custom_api_url: e.target.value })
+                        }
+                        placeholder="https://example.com/api/market.json"
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono bg-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-slate-500">
+                  کلیدهای قابل شناسایی خودکار در خروجی JSON سفارشی:{' '}
+                  <span dir="ltr" className="font-mono text-slate-700">
+                    usd / eur / aed / gold_750 / coin_emami / ounce_usd / usdt / paxg / xaut
+                  </span>{' '}
+                  (یا ساختار TGJU:{' '}
+                  <span dir="ltr" className="font-mono text-slate-700">
+                    price_dollar_rl / geram18 / sekee / ons
+                  </span>
+                  ). نام دقیق هر دو مرجع در داشبورد با دو برچسب مجزا نشان داده می‌شود.
+                </p>
               </div>
 
               <div className="bg-amber-50/70 rounded-2xl p-4 border border-amber-200 text-xs text-slate-700 space-y-1">

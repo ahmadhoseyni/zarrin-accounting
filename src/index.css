@@ -3,6 +3,66 @@
 @tailwind utilities;
 
 @font-face {
+  font-family: 'Estedad';
+  src: url('/fonts/Estedad-FD-Regular.ttf') format('truetype');
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Estedad';
+  src: url('/fonts/Estedad-FD-Bold.ttf') format('truetype');
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Shabnam';
+  src: url('/fonts/Shabnam-FD.ttf') format('truetype');
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Shabnam';
+  src: url('/fonts/Shabnam-Bold-FD.ttf') format('truetype');
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Sahel';
+  src: url('/fonts/Sahel-FD.ttf') format('truetype');
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Sahel';
+  src: url('/fonts/Sahel-Bold-FD.ttf') format('truetype');
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Samim';
+  src: url('/fonts/Samim-FD.ttf') format('truetype');
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Samim';
+  src: url('/fonts/Samim-Bold-FD.ttf') format('truetype');
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
   font-family: 'B Nazanin';
   src: url('/fonts/BNazanin.ttf') format('truetype');
   font-weight: 400 500;
@@ -101,13 +161,14 @@
 }
 
 :root {
-  --app-font: 'B Nazanin', 'Tahoma', 'Segoe UI', sans-serif;
+  --app-font: 'Estedad', 'Shabnam', 'IRANYekan', 'Tahoma', sans-serif;
+  --app-font-size: 16px;
 }
 
 @layer base {
   html {
     direction: rtl;
-    font-size: 15.5px;
+    font-size: var(--app-font-size);
     font-family: var(--app-font);
   }
 

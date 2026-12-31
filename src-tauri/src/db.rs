@@ -39,10 +39,13 @@ pub fn init_db(db_path: &Path) -> Result<Connection, String> {
             default_gold_profit_percent TEXT NOT NULL,
             currency_label TEXT NOT NULL,
             invoice_footer_note TEXT NOT NULL,
-            font_family TEXT NOT NULL DEFAULT 'B Nazanin',
+            font_family TEXT NOT NULL DEFAULT 'Estedad',
+            font_size_px TEXT NOT NULL DEFAULT '16',
             price_source TEXT NOT NULL DEFAULT 'auto',
             custom_api_url TEXT NOT NULL DEFAULT '',
-            market_price_enabled INTEGER NOT NULL DEFAULT 1
+            market_price_enabled INTEGER NOT NULL DEFAULT 1,
+            market_price_source TEXT NOT NULL DEFAULT 'tgju',
+            market_custom_api_url TEXT NOT NULL DEFAULT ''
         );
 
         CREATE TABLE IF NOT EXISTS rates (
@@ -199,10 +202,13 @@ fn migrate_rates_columns(conn: &Connection) {
         "ALTER TABLE rates ADD COLUMN xaut_usd TEXT NOT NULL DEFAULT '0'",
         "ALTER TABLE rates ADD COLUMN live_source TEXT NOT NULL DEFAULT 'دستی'",
         "ALTER TABLE rates ADD COLUMN market_source TEXT NOT NULL DEFAULT 'دستی'",
-        "ALTER TABLE settings ADD COLUMN font_family TEXT NOT NULL DEFAULT 'B Nazanin'",
+        "ALTER TABLE settings ADD COLUMN font_family TEXT NOT NULL DEFAULT 'Estedad'",
+        "ALTER TABLE settings ADD COLUMN font_size_px TEXT NOT NULL DEFAULT '16'",
         "ALTER TABLE settings ADD COLUMN price_source TEXT NOT NULL DEFAULT 'auto'",
         "ALTER TABLE settings ADD COLUMN custom_api_url TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE settings ADD COLUMN market_price_enabled INTEGER NOT NULL DEFAULT 1",
+        "ALTER TABLE settings ADD COLUMN market_price_source TEXT NOT NULL DEFAULT 'tgju'",
+        "ALTER TABLE settings ADD COLUMN market_custom_api_url TEXT NOT NULL DEFAULT ''",
     ];
     for sql in additions {
         let _ = conn.execute(sql, []);
@@ -272,7 +278,7 @@ fn seed_defaults(conn: &Connection) -> Result<(), String> {
 pub fn load_all_state(conn: &Connection) -> Result<AppStateData, String> {
     let settings = conn
         .query_row(
-            "SELECT business_name, owner_name, phone, national_id, economic_code, address, default_gold_vat_percent, default_gold_profit_percent, currency_label, invoice_footer_note, font_family, price_source, custom_api_url, market_price_enabled FROM settings WHERE id = 1",
+            "SELECT business_name, owner_name, phone, national_id, economic_code, address, default_gold_vat_percent, default_gold_profit_percent, currency_label, invoice_footer_note, font_family, font_size_px, price_source, custom_api_url, market_price_enabled, market_price_source, market_custom_api_url FROM settings WHERE id = 1",
             [],
             |r| {
                 Ok(BusinessSettings {
@@ -287,9 +293,12 @@ pub fn load_all_state(conn: &Connection) -> Result<AppStateData, String> {
                     currency_label: r.get(8)?,
                     invoice_footer_note: r.get(9)?,
                     font_family: r.get(10)?,
-                    price_source: r.get(11)?,
-                    custom_api_url: r.get(12)?,
-                    market_price_enabled: r.get::<_, i64>(13)? != 0,
+                    font_size_px: r.get(11)?,
+                    price_source: r.get(12)?,
+                    custom_api_url: r.get(13)?,
+                    market_price_enabled: r.get::<_, i64>(14)? != 0,
+                    market_price_source: r.get(15)?,
+                    market_custom_api_url: r.get(16)?,
                 })
             },
         )
@@ -551,7 +560,7 @@ pub fn load_all_state(conn: &Connection) -> Result<AppStateData, String> {
 
 pub fn save_settings(conn: &Connection, s: &BusinessSettings) -> Result<(), String> {
     conn.execute(
-        "UPDATE settings SET business_name=?1, owner_name=?2, phone=?3, national_id=?4, economic_code=?5, address=?6, default_gold_vat_percent=?7, default_gold_profit_percent=?8, currency_label=?9, invoice_footer_note=?10, font_family=?11, price_source=?12, custom_api_url=?13, market_price_enabled=?14 WHERE id = 1",
+        "UPDATE settings SET business_name=?1, owner_name=?2, phone=?3, national_id=?4, economic_code=?5, address=?6, default_gold_vat_percent=?7, default_gold_profit_percent=?8, currency_label=?9, invoice_footer_note=?10, font_family=?11, font_size_px=?12, price_source=?13, custom_api_url=?14, market_price_enabled=?15, market_price_source=?16, market_custom_api_url=?17 WHERE id = 1",
         params![
             s.business_name,
             s.owner_name,
@@ -564,9 +573,12 @@ pub fn save_settings(conn: &Connection, s: &BusinessSettings) -> Result<(), Stri
             s.currency_label,
             s.invoice_footer_note,
             s.font_family,
+            s.font_size_px,
             s.price_source,
             s.custom_api_url,
-            if s.market_price_enabled { 1 } else { 0 }
+            if s.market_price_enabled { 1 } else { 0 },
+            s.market_price_source,
+            s.market_custom_api_url
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -1031,7 +1043,7 @@ pub fn restore_state(conn: &mut Connection, data: &AppStateData) -> Result<(), S
 
     let s = &data.settings;
     tx.execute(
-        "UPDATE settings SET business_name=?1, owner_name=?2, phone=?3, national_id=?4, economic_code=?5, address=?6, default_gold_vat_percent=?7, default_gold_profit_percent=?8, currency_label=?9, invoice_footer_note=?10, font_family=?11, price_source=?12, custom_api_url=?13, market_price_enabled=?14 WHERE id = 1",
+        "UPDATE settings SET business_name=?1, owner_name=?2, phone=?3, national_id=?4, economic_code=?5, address=?6, default_gold_vat_percent=?7, default_gold_profit_percent=?8, currency_label=?9, invoice_footer_note=?10, font_family=?11, font_size_px=?12, price_source=?13, custom_api_url=?14, market_price_enabled=?15, market_price_source=?16, market_custom_api_url=?17 WHERE id = 1",
         params![
             s.business_name,
             s.owner_name,
@@ -1044,9 +1056,12 @@ pub fn restore_state(conn: &mut Connection, data: &AppStateData) -> Result<(), S
             s.currency_label,
             s.invoice_footer_note,
             s.font_family,
+            s.font_size_px,
             s.price_source,
             s.custom_api_url,
-            if s.market_price_enabled { 1 } else { 0 }
+            if s.market_price_enabled { 1 } else { 0 },
+            s.market_price_source,
+            s.market_custom_api_url
         ],
     )
     .map_err(|e| e.to_string())?;
