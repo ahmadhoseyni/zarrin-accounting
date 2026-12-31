@@ -373,3 +373,19 @@ pub async fn fetch_live_rates(
         (Err(e1), Err(e2)) => Err(format!("{e1} | {e2}")),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_build_snapshot_estimates_and_rounding() {
+        let snap = build_snapshot("تست", 300_000.0, 1_050_000_000.0, 1_055_000_000.0, 0.0, 0.0);
+        assert_eq!(snap.usdt_tmn, "300000");
+        assert_eq!(snap.paxg_tmn, "1050000000");
+        assert_eq!(snap.paxg_usd, "3500.00");
+        let est750: i64 = snap.estimated_gold_750_tmn.parse().unwrap();
+        // (1,050,000,000 / 31.1034768) * (750 / 999.9) = 25,321,245
+        assert_eq!(est750, 25_321_245, "unexpected est750: {est750}");
+    }
+}

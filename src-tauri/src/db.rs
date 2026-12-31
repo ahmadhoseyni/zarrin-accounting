@@ -22,6 +22,18 @@ pub fn init_db(db_path: &Path) -> Result<Connection, String> {
         std::fs::create_dir_all(parent).map_err(|e| format!("Failed to create data dir: {e}"))?;
     }
     let conn = Connection::open(db_path).map_err(|e| format!("Failed to open SQLite: {e}"))?;
+    setup_schema_and_seed(&conn)?;
+    Ok(conn)
+}
+
+#[cfg(test)]
+fn init_in_memory_db() -> Result<Connection, String> {
+    let conn = Connection::open_in_memory().map_err(|e| format!("Failed to open in-memory SQLite: {e}"))?;
+    setup_schema_and_seed(&conn)?;
+    Ok(conn)
+}
+
+fn setup_schema_and_seed(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
         "
         PRAGMA journal_mode = WAL;
@@ -188,9 +200,9 @@ pub fn init_db(db_path: &Path) -> Result<Connection, String> {
     )
     .map_err(|e| format!("Schema error: {e}"))?;
 
-    seed_defaults(&conn)?;
-    migrate_rates_columns(&conn);
-    Ok(conn)
+    seed_defaults(conn)?;
+    migrate_rates_columns(conn);
+    Ok(())
 }
 
 fn migrate_rates_columns(conn: &Connection) {
@@ -1303,4 +1315,219 @@ pub fn compute_trial_balance(conn: &Connection) -> Result<Vec<TrialBalanceRow>, 
         });
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_journal_entry_rejects_unbalanced() {
+        let mut conn = init_in_memory_db().expect("init in-memory db");
+        let entry = JournalEntry {
+            id: None,
+            entry_no: "DOC-BAD-1".to_string(),
+            date_jalali: "1405/10/09".to_string(),
+            description: "سند نامتوازن تستی".to_string(),
+            reference_type: "manual".to_string(),
+            total_debit: "100000".to_string(),
+            total_credit: "99000".to_string(),
+            lines: vec![
+                JournalLine {
+                    id: None,
+                    account_code: "1101".to_string(),
+                    account_name: "صندوق ریالی".to_string(),
+                    description: "".to_string(),
+                    debit: "100000".to_string(),
+                    credit: "0".to_string(),
+                    currency: "IRR".to_string(),
+                    fx_amount: "0".to_string(),
+                    gold_weight_750: "0".to_string(),
+                },
+                JournalLine {
+                    id: None,
+                    account_code: "4101".to_string(),
+                    account_name: "فروش طلا و جواهر".to_string(),
+                    description: "".to_string(),
+                    debit: "0".to_string(),
+                    credit: "99000".to_string(),
+                    currency: "IRR".to_string(),
+                    fx_amount: "0".to_string(),
+                    gold_weight_750: "0".to_string(),
+                },
+            ],
+        };
+        let res = add_journal_entry(&mut conn, &entry);
+        assert!(res.is_err(), "Unbalanced journal entry must be rejected");
+    }
+
+    #[test]
+    fn test_journal_entry_accepts_balanced_and_trial_balance() {
+        let mut conn = init_in_memory_db().expect("init in-memory db");
+        let entry = JournalEntry {
+            id: None,
+            entry_no: "DOC-OK-1".to_string(),
+            date_jalali: "1405/10/09".to_string(),
+            description: "سند تراز تستی".to_string(),
+            reference_type: "manual".to_string(),
+            total_debit: "100000".to_string(),
+            total_credit: "100000".to_string(),
+            lines: vec![
+                JournalLine {
+                    id: None,
+                    account_code: "1101".to_string(),
+                    account_name: "صندوق ریالی".to_string(),
+                    description: "".to_string(),
+                    debit: "100000".to_string(),
+                    credit: "0".to_string(),
+                    currency: "IRR".to_string(),
+                    fx_amount: "0".to_string(),
+                    gold_weight_750: "0".to_string(),
+                },
+                JournalLine {
+                    id: None,
+                    account_code: "4101".to_string(),
+                    account_name: "فروش طلا و جواهر".to_string(),
+                    description: "".to_string(),
+                    debit: "0".to_string(),
+                    credit: "100000".to_string(),
+                    currency: "IRR".to_string(),
+                    fx_amount: "0".to_string(),
+                    gold_weight_750: "0".to_string(),
+                },
+            ],
+        };
+        let id = add_journal_entry(&mut conn, &entry).expect("balanced entry should succeed");
+        assert!(id > 0);
+
+        let tb = compute_trial_balance(&conn).expect("trial balance");
+        let cash = tb.iter().find(|r| r.account_code == "1101").expect("cash row");
+        let rev = tb.iter().find(|r| r.account_code == "4101").expect("rev row");
+        assert_eq!(cash.total_debit, "100000");
+        assert_eq!(cash.balance_debit, "100000");
+        assert_eq!(rev.total_credit, "100000");
+        assert_eq!(rev.balance_credit, "100000");
+    }
+
+    #[test]
+    fn test_invoice_auto_journal_and_full_reversal_on_delete() {
+        let mut conn = init_in_memory_db().expect("init in-memory db");
+        let contact_id = upsert_contact(
+            &conn,
+            &Contact {
+                id: None,
+                name: "مشتری تست".to_string(),
+                kind: "customer".to_string(),
+                phone: "09120000000".to_string(),
+                national_id: "".to_string(),
+                address: "".to_string(),
+                balance_irr: "0".to_string(),
+                balance_usd: "0".to_string(),
+                balance_gold_750: "0".to_string(),
+                notes: "".to_string(),
+            },
+        )
+        .expect("create contact");
+
+        let inv = Invoice {
+            id: None,
+            invoice_no: "T-1001".to_string(),
+            invoice_type: "sale".to_string(),
+            category: "gold".to_string(),
+            date_jalali: "1405/10/09".to_string(),
+            contact_id: Some(contact_id),
+            contact_name: "مشتری تست".to_string(),
+            contact_phone: "".to_string(),
+            contact_national_id: "".to_string(),
+            contact_address: "".to_string(),
+            settlement_mode: "mixed".to_string(),
+            usd_rate_at_issue: "290000".to_string(),
+            gold_rate_at_issue: "25000000".to_string(),
+            subtotal: "1000000".to_string(),
+            discount_total: "0".to_string(),
+            tax_total: "100000".to_string(),
+            grand_total: "1100000".to_string(),
+            paid_irr: "400000".to_string(),
+            paid_usd: "0".to_string(),
+            paid_gold_750: "0".to_string(),
+            notes: "".to_string(),
+            items: vec![InvoiceItem {
+                id: None,
+                title: "انگشتر تست".to_string(),
+                item_kind: "gold".to_string(),
+                quantity: "1".to_string(),
+                weight_gram: "2".to_string(),
+                purity: "750".to_string(),
+                weight_750: "2".to_string(),
+                unit_price: "25000000".to_string(),
+                making_fee_percent: "0".to_string(),
+                making_fee_amount: "0".to_string(),
+                profit_percent: "0".to_string(),
+                profit_amount: "0".to_string(),
+                tax_percent: "10".to_string(),
+                tax_amount: "100000".to_string(),
+                discount: "0".to_string(),
+                total_price: "1100000".to_string(),
+            }],
+        };
+
+        let inv_id = add_invoice(&mut conn, &inv).expect("add invoice");
+
+        let state = load_all_state(&conn).expect("load state");
+        let contact = state.contacts.iter().find(|c| c.id == Some(contact_id)).unwrap();
+        assert_eq!(contact.balance_irr, "700000", "Unpaid amount must be 700,000");
+
+        let auto_entry = state
+            .journal_entries
+            .iter()
+            .find(|e| e.reference_type == "invoice:T-1001")
+            .expect("auto journal entry must exist");
+        assert_eq!(auto_entry.total_debit, "1100000");
+        assert_eq!(auto_entry.total_credit, "1100000");
+        assert_eq!(state.gold_movements.len(), 1, "auto gold movement must be created");
+
+        // Now delete the invoice and verify full reversal
+        delete_invoice(&mut conn, inv_id).expect("delete invoice");
+        let state_after = load_all_state(&conn).expect("load state after delete");
+        let contact_after = state_after
+            .contacts
+            .iter()
+            .find(|c| c.id == Some(contact_id))
+            .unwrap();
+        assert_eq!(contact_after.balance_irr, "0", "Contact balance must return to 0");
+        assert_eq!(state_after.gold_movements.len(), 0, "Auto gold movement must be removed");
+        assert!(
+            state_after
+                .journal_entries
+                .iter()
+                .all(|e| e.reference_type != "invoice:T-1001"),
+            "Auto journal entry must be removed"
+        );
+    }
+
+    #[test]
+    fn test_gold_movement_purity_conversion_and_rounding() {
+        let conn = init_in_memory_db().expect("init in-memory db");
+        let mov = GoldMovement {
+            id: None,
+            date_jalali: "1405/10/09".to_string(),
+            movement_type: "in".to_string(),
+            item_type: "melted".to_string(),
+            title: "آب‌شده ۹۰۰".to_string(),
+            contact_name: "".to_string(),
+            gross_weight: "10".to_string(),
+            purity: "900".to_string(),
+            weight_750: "0".to_string(),
+            rate_per_gram_750: "6500000".to_string(),
+            total_irr: "0".to_string(),
+            notes: "".to_string(),
+        };
+        add_gold_movement(&conn, &mov).expect("add gold movement");
+        let state = load_all_state(&conn).expect("load state");
+        let saved = &state.gold_movements[0];
+        // 10 * 900 / 750 = 12 grams of 750 gold
+        assert_eq!(saved.weight_750, "12");
+        // 12 * 6,500,000 = 78,000,000
+        assert_eq!(saved.total_irr, "78000000");
+    }
 }
