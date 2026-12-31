@@ -116,8 +116,12 @@ fn get_trial_balance(db: State<AppDb>) -> Result<Vec<TrialBalanceRow>, String> {
 }
 
 #[tauri::command]
-async fn fetch_live_rates(source: Option<String>) -> Result<LivePriceSnapshot, String> {
-    live_rates::fetch_live_rates(source).await
+async fn fetch_live_rates(
+    source: Option<String>,
+    custom_url: Option<String>,
+    include_market: Option<bool>,
+) -> Result<LivePriceSnapshot, String> {
+    live_rates::fetch_live_rates(source, custom_url, include_market).await
 }
 
 #[tauri::command]

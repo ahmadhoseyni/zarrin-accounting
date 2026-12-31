@@ -38,7 +38,11 @@ pub fn init_db(db_path: &Path) -> Result<Connection, String> {
             default_gold_vat_percent TEXT NOT NULL,
             default_gold_profit_percent TEXT NOT NULL,
             currency_label TEXT NOT NULL,
-            invoice_footer_note TEXT NOT NULL
+            invoice_footer_note TEXT NOT NULL,
+            font_family TEXT NOT NULL DEFAULT 'B Nazanin',
+            price_source TEXT NOT NULL DEFAULT 'auto',
+            custom_api_url TEXT NOT NULL DEFAULT '',
+            market_price_enabled INTEGER NOT NULL DEFAULT 1
         );
 
         CREATE TABLE IF NOT EXISTS rates (
@@ -55,6 +59,7 @@ pub fn init_db(db_path: &Path) -> Result<Connection, String> {
             paxg_usd TEXT NOT NULL DEFAULT '0',
             xaut_usd TEXT NOT NULL DEFAULT '0',
             live_source TEXT NOT NULL DEFAULT 'دستی',
+            market_source TEXT NOT NULL DEFAULT 'دستی',
             updated_at TEXT NOT NULL
         );
 
@@ -193,6 +198,11 @@ fn migrate_rates_columns(conn: &Connection) {
         "ALTER TABLE rates ADD COLUMN paxg_usd TEXT NOT NULL DEFAULT '0'",
         "ALTER TABLE rates ADD COLUMN xaut_usd TEXT NOT NULL DEFAULT '0'",
         "ALTER TABLE rates ADD COLUMN live_source TEXT NOT NULL DEFAULT 'دستی'",
+        "ALTER TABLE rates ADD COLUMN market_source TEXT NOT NULL DEFAULT 'دستی'",
+        "ALTER TABLE settings ADD COLUMN font_family TEXT NOT NULL DEFAULT 'B Nazanin'",
+        "ALTER TABLE settings ADD COLUMN price_source TEXT NOT NULL DEFAULT 'auto'",
+        "ALTER TABLE settings ADD COLUMN custom_api_url TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE settings ADD COLUMN market_price_enabled INTEGER NOT NULL DEFAULT 1",
     ];
     for sql in additions {
         let _ = conn.execute(sql, []);
@@ -262,7 +272,7 @@ fn seed_defaults(conn: &Connection) -> Result<(), String> {
 pub fn load_all_state(conn: &Connection) -> Result<AppStateData, String> {
     let settings = conn
         .query_row(
-            "SELECT business_name, owner_name, phone, national_id, economic_code, address, default_gold_vat_percent, default_gold_profit_percent, currency_label, invoice_footer_note FROM settings WHERE id = 1",
+            "SELECT business_name, owner_name, phone, national_id, economic_code, address, default_gold_vat_percent, default_gold_profit_percent, currency_label, invoice_footer_note, font_family, price_source, custom_api_url, market_price_enabled FROM settings WHERE id = 1",
             [],
             |r| {
                 Ok(BusinessSettings {
@@ -276,6 +286,10 @@ pub fn load_all_state(conn: &Connection) -> Result<AppStateData, String> {
                     default_gold_profit_percent: r.get(7)?,
                     currency_label: r.get(8)?,
                     invoice_footer_note: r.get(9)?,
+                    font_family: r.get(10)?,
+                    price_source: r.get(11)?,
+                    custom_api_url: r.get(12)?,
+                    market_price_enabled: r.get::<_, i64>(13)? != 0,
                 })
             },
         )
@@ -283,7 +297,7 @@ pub fn load_all_state(conn: &Connection) -> Result<AppStateData, String> {
 
     let rates = conn
         .query_row(
-            "SELECT usd_rate, eur_rate, aed_rate, gold_750_gram, coin_emami, global_ounce_usd, usdt_rate, paxg_rate, xaut_rate, paxg_usd, xaut_usd, live_source, updated_at FROM rates WHERE id = 1",
+            "SELECT usd_rate, eur_rate, aed_rate, gold_750_gram, coin_emami, global_ounce_usd, usdt_rate, paxg_rate, xaut_rate, paxg_usd, xaut_usd, live_source, market_source, updated_at FROM rates WHERE id = 1",
             [],
             |r| {
                 Ok(MarketRates {
@@ -299,7 +313,8 @@ pub fn load_all_state(conn: &Connection) -> Result<AppStateData, String> {
                     paxg_usd: r.get(9)?,
                     xaut_usd: r.get(10)?,
                     live_source: r.get(11)?,
-                    updated_at: r.get(12)?,
+                    market_source: r.get(12)?,
+                    updated_at: r.get(13)?,
                 })
             },
         )
@@ -536,7 +551,7 @@ pub fn load_all_state(conn: &Connection) -> Result<AppStateData, String> {
 
 pub fn save_settings(conn: &Connection, s: &BusinessSettings) -> Result<(), String> {
     conn.execute(
-        "UPDATE settings SET business_name=?1, owner_name=?2, phone=?3, national_id=?4, economic_code=?5, address=?6, default_gold_vat_percent=?7, default_gold_profit_percent=?8, currency_label=?9, invoice_footer_note=?10 WHERE id = 1",
+        "UPDATE settings SET business_name=?1, owner_name=?2, phone=?3, national_id=?4, economic_code=?5, address=?6, default_gold_vat_percent=?7, default_gold_profit_percent=?8, currency_label=?9, invoice_footer_note=?10, font_family=?11, price_source=?12, custom_api_url=?13, market_price_enabled=?14 WHERE id = 1",
         params![
             s.business_name,
             s.owner_name,
@@ -547,7 +562,11 @@ pub fn save_settings(conn: &Connection, s: &BusinessSettings) -> Result<(), Stri
             s.default_gold_vat_percent,
             s.default_gold_profit_percent,
             s.currency_label,
-            s.invoice_footer_note
+            s.invoice_footer_note,
+            s.font_family,
+            s.price_source,
+            s.custom_api_url,
+            if s.market_price_enabled { 1 } else { 0 }
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -556,7 +575,7 @@ pub fn save_settings(conn: &Connection, s: &BusinessSettings) -> Result<(), Stri
 
 pub fn save_rates(conn: &Connection, r: &MarketRates) -> Result<(), String> {
     conn.execute(
-        "UPDATE rates SET usd_rate=?1, eur_rate=?2, aed_rate=?3, gold_750_gram=?4, coin_emami=?5, global_ounce_usd=?6, usdt_rate=?7, paxg_rate=?8, xaut_rate=?9, paxg_usd=?10, xaut_usd=?11, live_source=?12, updated_at=?13 WHERE id = 1",
+        "UPDATE rates SET usd_rate=?1, eur_rate=?2, aed_rate=?3, gold_750_gram=?4, coin_emami=?5, global_ounce_usd=?6, usdt_rate=?7, paxg_rate=?8, xaut_rate=?9, paxg_usd=?10, xaut_usd=?11, live_source=?12, market_source=?13, updated_at=?14 WHERE id = 1",
         params![
             r.usd_rate,
             r.eur_rate,
@@ -570,6 +589,7 @@ pub fn save_rates(conn: &Connection, r: &MarketRates) -> Result<(), String> {
             r.paxg_usd,
             r.xaut_usd,
             r.live_source,
+            r.market_source,
             r.updated_at
         ],
     )
@@ -1011,7 +1031,7 @@ pub fn restore_state(conn: &mut Connection, data: &AppStateData) -> Result<(), S
 
     let s = &data.settings;
     tx.execute(
-        "UPDATE settings SET business_name=?1, owner_name=?2, phone=?3, national_id=?4, economic_code=?5, address=?6, default_gold_vat_percent=?7, default_gold_profit_percent=?8, currency_label=?9, invoice_footer_note=?10 WHERE id = 1",
+        "UPDATE settings SET business_name=?1, owner_name=?2, phone=?3, national_id=?4, economic_code=?5, address=?6, default_gold_vat_percent=?7, default_gold_profit_percent=?8, currency_label=?9, invoice_footer_note=?10, font_family=?11, price_source=?12, custom_api_url=?13, market_price_enabled=?14 WHERE id = 1",
         params![
             s.business_name,
             s.owner_name,
@@ -1022,14 +1042,18 @@ pub fn restore_state(conn: &mut Connection, data: &AppStateData) -> Result<(), S
             s.default_gold_vat_percent,
             s.default_gold_profit_percent,
             s.currency_label,
-            s.invoice_footer_note
+            s.invoice_footer_note,
+            s.font_family,
+            s.price_source,
+            s.custom_api_url,
+            if s.market_price_enabled { 1 } else { 0 }
         ],
     )
     .map_err(|e| e.to_string())?;
 
     let r = &data.rates;
     tx.execute(
-        "UPDATE rates SET usd_rate=?1, eur_rate=?2, aed_rate=?3, gold_750_gram=?4, coin_emami=?5, global_ounce_usd=?6, usdt_rate=?7, paxg_rate=?8, xaut_rate=?9, paxg_usd=?10, xaut_usd=?11, live_source=?12, updated_at=?13 WHERE id = 1",
+        "UPDATE rates SET usd_rate=?1, eur_rate=?2, aed_rate=?3, gold_750_gram=?4, coin_emami=?5, global_ounce_usd=?6, usdt_rate=?7, paxg_rate=?8, xaut_rate=?9, paxg_usd=?10, xaut_usd=?11, live_source=?12, market_source=?13, updated_at=?14 WHERE id = 1",
         params![
             r.usd_rate,
             r.eur_rate,
@@ -1043,6 +1067,7 @@ pub fn restore_state(conn: &mut Connection, data: &AppStateData) -> Result<(), S
             r.paxg_usd,
             r.xaut_usd,
             r.live_source,
+            r.market_source,
             r.updated_at
         ],
     )

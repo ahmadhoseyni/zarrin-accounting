@@ -24,6 +24,26 @@ pub struct BusinessSettings {
     pub default_gold_profit_percent: String,
     pub currency_label: String,
     pub invoice_footer_note: String,
+    #[serde(default = "default_font_family")]
+    pub font_family: String,
+    #[serde(default = "default_price_source")]
+    pub price_source: String,
+    #[serde(default)]
+    pub custom_api_url: String,
+    #[serde(default = "default_true")]
+    pub market_price_enabled: bool,
+}
+
+fn default_font_family() -> String {
+    "B Nazanin".to_string()
+}
+
+fn default_price_source() -> String {
+    "auto".to_string()
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -46,6 +66,8 @@ pub struct MarketRates {
     pub xaut_usd: String,
     #[serde(default)]
     pub live_source: String,
+    #[serde(default)]
+    pub market_source: String,
     pub updated_at: String,
 }
 

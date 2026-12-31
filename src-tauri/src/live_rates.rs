@@ -192,14 +192,119 @@ async fn fetch_wallex(client: &Client) -> Result<LivePriceSnapshot, String> {
     ))
 }
 
-pub async fn fetch_live_rates(source_pref: Option<String>) -> Result<LivePriceSnapshot, String> {
+fn first_num(obj: &Value, keys: &[&str]) -> f64 {
+    for k in keys {
+        let v = &obj[*k];
+        let n = val_to_f64(v);
+        if n > 0.0 {
+            return n;
+        }
+        if v.is_object() {
+            let nested = val_to_f64(&v["p"]);
+            if nested > 0.0 {
+                return nested;
+            }
+            let last = val_to_f64(&v["last"]);
+            if last > 0.0 {
+                return last;
+            }
+            let price = val_to_f64(&v["price"]);
+            if price > 0.0 {
+                return price;
+            }
+        }
+    }
+    0.0
+}
+
+async fn fetch_custom_json(client: &Client, url: &str) -> Result<LivePriceSnapshot, String> {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return Err("آدرس API سفارشی در تنظیمات وارد نشده است.".to_string());
+    }
+    let resp = client
+        .get(trimmed)
+        .send()
+        .await
+        .map_err(|e| format!("خطای اتصال به API سفارشی: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("API سفارشی پاسخ HTTP {} برگرداند", resp.status()));
+    }
+    let json: Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("خطای پردازش JSON سفارشی: {e}"))?;
+
+    let root = if json["current"].is_object() {
+        &json["current"]
+    } else if json["data"].is_object() {
+        &json["data"]
+    } else {
+        &json
+    };
+
+    let usdt_tmn = first_num(root, &["usdt_tmn", "usdt", "USDT", "USDTIRT"]);
+    let paxg_tmn = first_num(root, &["paxg_tmn", "paxg", "PAXG", "PAXGIRT"]);
+    let xaut_tmn = first_num(root, &["xaut_tmn", "xaut", "XAUT", "XAUTIRT"]);
+    let paxg_usd = first_num(root, &["paxg_usd", "PAXGUSDT"]);
+    let xaut_usd = first_num(root, &["xaut_usd", "XAUTUSDT"]);
+
+    let market_usd = first_num(root, &["usd_tmn", "usd", "USD", "price_dollar_rl"]);
+    let market_eur = first_num(root, &["eur_tmn", "eur", "EUR", "price_eur"]);
+    let market_aed = first_num(root, &["aed_tmn", "aed", "AED", "price_aed"]);
+    let market_gold_750 = first_num(root, &["gold_750_tmn", "gold_750", "geram18"]);
+    let market_coin = first_num(root, &["coin_emami_tmn", "coin_emami", "sekee"]);
+    let market_oz = first_num(root, &["ounce_usd", "ons", "global_ounce_usd"]);
+
+    if usdt_tmn <= 0.0
+        && paxg_tmn <= 0.0
+        && xaut_tmn <= 0.0
+        && market_usd <= 0.0
+        && market_gold_750 <= 0.0
+        && market_coin <= 0.0
+    {
+        return Err("هیچ فیلد قیمت معتبری در پاسخ JSON سفارشی پیدا نشد.".to_string());
+    }
+
+    let label = format!("API سفارشی ({})", trimmed);
+    let mut snap = build_snapshot(&label, usdt_tmn, paxg_tmn, xaut_tmn, paxg_usd, xaut_usd);
+    snap.market_usd_tmn = format!("{}", market_usd.round() as i64);
+    snap.market_eur_tmn = format!("{}", market_eur.round() as i64);
+    snap.market_aed_tmn = format!("{}", market_aed.round() as i64);
+    snap.market_gold_750_tmn = format!("{}", market_gold_750.round() as i64);
+    snap.market_coin_emami_tmn = format!("{}", market_coin.round() as i64);
+    snap.market_ounce_usd = if market_oz > 0.0 {
+        format!("{:.2}", market_oz)
+    } else {
+        "0".to_string()
+    };
+    snap.market_source = if market_usd > 0.0 || market_gold_750 > 0.0 || market_coin > 0.0 {
+        label.clone()
+    } else {
+        String::new()
+    };
+    Ok(snap)
+}
+
+pub async fn fetch_live_rates(
+    source_pref: Option<String>,
+    custom_url: Option<String>,
+    include_market: Option<bool>,
+) -> Result<LivePriceSnapshot, String> {
     let client = Client::builder()
         .timeout(Duration::from_secs(12))
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) ZarrinAccounting/1.0")
         .build()
         .map_err(|e| format!("خطای ساخت کلاینت HTTP: {e}"))?;
 
-    let crypto_res = match source_pref.as_deref().unwrap_or("auto") {
+    let pref = source_pref.as_deref().unwrap_or("auto");
+    let fetch_market = include_market.unwrap_or(true);
+
+    if pref == "custom" {
+        return fetch_custom_json(&client, custom_url.as_deref().unwrap_or("")).await;
+    }
+
+    let crypto_res = match pref {
         "nobitex" => fetch_nobitex(&client).await,
         "wallex" => fetch_wallex(&client).await,
         _ => match fetch_nobitex(&client).await {
@@ -209,6 +314,10 @@ pub async fn fetch_live_rates(source_pref: Option<String>) -> Result<LivePriceSn
                 .map_err(|wallex_err| format!("{nobitex_err} | {wallex_err}")),
         },
     };
+
+    if !fetch_market {
+        return crypto_res;
+    }
 
     let market_res = fetch_tgju(&client).await;
 
@@ -220,13 +329,12 @@ pub async fn fetch_live_rates(source_pref: Option<String>) -> Result<LivePriceSn
             snap.market_gold_750_tmn = format!("{}", tg.gold_750_tmn.round() as i64);
             snap.market_coin_emami_tmn = format!("{}", tg.coin_emami_tmn.round() as i64);
             snap.market_ounce_usd = format!("{:.2}", tg.ounce_usd);
-            snap.market_source = "بازار (TGJU)".to_string();
-            snap.source = format!("{} + TGJU", snap.source);
+            snap.market_source = "شبکه طلا و ارز (TGJU)".to_string();
             Ok(snap)
         }
         (Ok(snap), Err(_)) => Ok(snap),
         (Err(_), Ok(tg)) => Ok(LivePriceSnapshot {
-            source: "بازار (TGJU)".to_string(),
+            source: "ناموفق".to_string(),
             usdt_tmn: "0".to_string(),
             paxg_tmn: "0".to_string(),
             xaut_tmn: "0".to_string(),
@@ -240,7 +348,7 @@ pub async fn fetch_live_rates(source_pref: Option<String>) -> Result<LivePriceSn
             market_gold_750_tmn: format!("{}", tg.gold_750_tmn.round() as i64),
             market_coin_emami_tmn: format!("{}", tg.coin_emami_tmn.round() as i64),
             market_ounce_usd: format!("{:.2}", tg.ounce_usd),
-            market_source: "بازار (TGJU)".to_string(),
+            market_source: "شبکه طلا و ارز (TGJU)".to_string(),
             fetched_at: Local::now().format("%H:%M:%S").to_string(),
         }),
         (Err(e1), Err(e2)) => Err(format!("{e1} | {e2}")),

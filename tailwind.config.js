@@ -4,7 +4,7 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['"B Lotus"', 'BLotus', 'Tahoma', 'Segoe UI', 'sans-serif'],
+        sans: ['var(--app-font)'],
       },
       colors: {
         gold: {

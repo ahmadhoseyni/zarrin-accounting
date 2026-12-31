@@ -32,6 +32,10 @@ const DEFAULT_STATE: AppStateData = {
     default_gold_profit_percent: '7',
     currency_label: 'تومان',
     invoice_footer_note: 'این فاکتور بدون مهر و امضای معتبر فاقد اعتبار است.',
+    font_family: 'B Nazanin',
+    price_source: 'auto',
+    custom_api_url: '',
+    market_price_enabled: true,
   },
   rates: {
     usd_rate: '82000',
@@ -46,6 +50,7 @@ const DEFAULT_STATE: AppStateData = {
     paxg_usd: '0',
     xaut_usd: '0',
     live_source: 'دستی',
+    market_source: 'دستی',
     updated_at: 'پیش‌فرض اولیه',
   },
   accounts: [
@@ -234,9 +239,17 @@ export const api = {
     });
   },
 
-  async fetchLiveRates(source: 'auto' | 'nobitex' | 'wallex' = 'auto'): Promise<LivePriceSnapshot> {
+  async fetchLiveRates(
+    source: 'auto' | 'nobitex' | 'wallex' | 'custom' = 'auto',
+    customUrl = '',
+    includeMarket = true
+  ): Promise<LivePriceSnapshot> {
     if (isTauri()) {
-      return invoke<LivePriceSnapshot>('fetch_live_rates', { source });
+      return invoke<LivePriceSnapshot>('fetch_live_rates', {
+        source,
+        customUrl: customUrl || null,
+        includeMarket,
+      });
     }
     // Web preview fallback (subject to browser CORS)
     const fetchWallex = async (): Promise<LivePriceSnapshot> => {

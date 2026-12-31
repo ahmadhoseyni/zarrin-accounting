@@ -9,6 +9,10 @@ export interface BusinessSettings {
   default_gold_profit_percent: string;
   currency_label: string;
   invoice_footer_note: string;
+  font_family: string;
+  price_source: 'auto' | 'nobitex' | 'wallex' | 'custom' | string;
+  custom_api_url: string;
+  market_price_enabled: boolean;
 }
 
 export interface MarketRates {
@@ -24,6 +28,7 @@ export interface MarketRates {
   paxg_usd: string;
   xaut_usd: string;
   live_source: string;
+  market_source?: string;
   updated_at: string;
 }
 

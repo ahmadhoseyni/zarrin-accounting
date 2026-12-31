@@ -74,6 +74,24 @@ const CONTACT_KIND_LABELS: Record<string, string> = {
   exchanger: 'صراف',
 };
 
+const FONT_OPTIONS: { value: string; label: string }[] = [
+  { value: 'B Nazanin', label: 'بی نازنین (B Nazanin) — کلاسیک و رسمی' },
+  { value: 'B Mitra', label: 'بی میترا (B Mitra) — خوانا و اداری' },
+  { value: 'B Roya', label: 'بی رویا (B Roya) — نرم و تمیز' },
+  { value: 'B Zar', label: 'بی زر (B Zar) — سنتی و حسابداری' },
+  { value: 'B Yekan', label: 'بی یکان (B Yekan) — رابط کاربری کلاسیک' },
+  { value: 'IRANYekan', label: 'ایران‌یکان (IRANYekan) — مدرن سازمانی' },
+  { value: 'Tahoma', label: 'تاهوما (Tahoma) — سبک کلاسیک ویندوز' },
+  { value: 'B Lotus', label: 'بی لوتوس (B Lotus)' },
+];
+
+const SOURCE_LABELS: Record<string, string> = {
+  auto: 'خودکار (نوبیتکس ← والکس)',
+  nobitex: 'نوبیتکس (Nobitex)',
+  wallex: 'والکس (Wallex)',
+  custom: 'API سفارشی (JSON)',
+};
+
 const GOLD_TYPE_LABELS: Record<string, string> = {
   melted: 'آب‌شده',
   crafted: 'ساخته',
@@ -104,9 +122,10 @@ export default function App() {
     paxg_usd: '0',
     xaut_usd: '0',
     live_source: 'دستی',
+    market_source: 'دستی',
     updated_at: '',
   });
-  const [liveSourcePref, setLiveSourcePref] = useState<'auto' | 'nobitex' | 'wallex'>('auto');
+  const [liveSourcePref, setLiveSourcePref] = useState<'auto' | 'nobitex' | 'wallex' | 'custom'>('auto');
   const [applyDerivedGold, setApplyDerivedGold] = useState(true);
   const [fetchingLive, setFetchingLive] = useState(false);
   const [ledgerContact, setLedgerContact] = useState<Contact | null>(null);
@@ -230,6 +249,9 @@ export default function App() {
       setDbPath(path);
       setRatesDraft(data.rates);
       setSettingsDraft(data.settings);
+      if (data.settings.price_source === 'nobitex' || data.settings.price_source === 'wallex' || data.settings.price_source === 'custom' || data.settings.price_source === 'auto') {
+        setLiveSourcePref(data.settings.price_source);
+      }
       setItemProfitPct(data.settings.default_gold_profit_percent || '7');
       setItemTaxPct(data.settings.default_gold_vat_percent || '10');
       setCalcProfitPct(data.settings.default_gold_profit_percent || '7');
@@ -257,6 +279,15 @@ export default function App() {
   useEffect(() => {
     reload();
   }, []);
+
+  // Apply chosen Persian font globally (including print modal)
+  useEffect(() => {
+    const chosen = settingsDraft?.font_family || state?.settings.font_family || 'B Nazanin';
+    document.documentElement.style.setProperty(
+      '--app-font',
+      `"${chosen}", 'B Nazanin', 'Tahoma', 'Segoe UI', sans-serif`
+    );
+  }, [settingsDraft?.font_family, state?.settings.font_family]);
 
   // Computed KPIs
   const kpis = useMemo(() => {
@@ -347,7 +378,11 @@ export default function App() {
   const handleFetchLiveRates = async () => {
     setFetchingLive(true);
     try {
-      const snap = await api.fetchLiveRates(liveSourcePref);
+      const src = liveSourcePref;
+      const customUrl = settingsDraft?.custom_api_url || state?.settings.custom_api_url || '';
+      const includeMarket =
+        settingsDraft?.market_price_enabled ?? state?.settings.market_price_enabled ?? true;
+      const snap = await api.fetchLiveRates(src, customUrl, includeMarket);
       const mult = state?.settings.currency_label === 'ریال' ? 10 : 1;
       const scale = (v: string) => {
         const n = toNum(v);
@@ -398,12 +433,16 @@ export default function App() {
             : applyDerivedGold && toNum(estCoin) > 0
               ? estCoin
               : ratesDraft.coin_emami,
-        live_source: snap.source,
+        live_source: snap.source !== 'ناموفق' ? snap.source : ratesDraft.live_source,
+        market_source: snap.market_source || ratesDraft.market_source || 'دستی',
         updated_at: `${todayJalali()} ${snap.fetched_at}`,
       };
       setRatesDraft(updated);
       await api.saveRates(updated);
-      showToast('ok', `نرخ‌های زنده با موفقیت از ${snap.source} دریافت و ذخیره شد.`);
+      showToast(
+        'ok',
+        `نرخ‌ها به‌روز شدند — ارز دیجیتال: ${snap.source}${snap.market_source ? ` | بازار: ${snap.market_source}` : ''}`
+      );
       await reload();
     } catch (e) {
       showToast('err', `خطا در دریافت نرخ زنده: ${String(e)}`);
@@ -729,6 +768,10 @@ export default function App() {
             <span>تاریخ امروز:</span>
             <span className="tabular-nums text-slate-200">{todayJalali()}</span>
           </div>
+          <div className="pt-2 mt-1 border-t border-slate-800/80 text-[10px] text-slate-400 leading-relaxed">
+            توسعه‌دهنده: <span className="text-amber-300 font-semibold">سید احمد حسینی‌پور</span>
+            <div>نسخه رایگان</div>
+          </div>
         </div>
       </aside>
 
@@ -895,20 +938,26 @@ export default function App() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="font-bold text-slate-900">بروزرسانی نرخ‌های روز بازار و قیمت زنده صرافی</h3>
-                    <div className="text-[11px] text-slate-500 mt-0.5">
-                      آخرین بروزرسانی: <span className="tabular-nums font-semibold">{state.rates.updated_at}</span>
-                      {' • '}منبع: <span className="text-amber-700 font-semibold">{state.rates.live_source || 'دستی'}</span>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 mt-1">
+                      <span>آخرین بروزرسانی: <span className="tabular-nums font-semibold text-slate-700">{state.rates.updated_at}</span></span>
+                      <span className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-2 py-0.5 rounded-full font-semibold">
+                        کارگزاری ارز دیجیتال: {state.rates.live_source || 'دستی'}
+                      </span>
+                      <span className="bg-amber-50 border border-amber-200 text-amber-900 px-2 py-0.5 rounded-full font-semibold">
+                        بازار طلا و ارز ایران: {state.rates.market_source || 'دستی'}
+                      </span>
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <select
                       value={liveSourcePref}
-                      onChange={(e) => setLiveSourcePref(e.target.value as 'auto' | 'nobitex' | 'wallex')}
+                      onChange={(e) => setLiveSourcePref(e.target.value as 'auto' | 'nobitex' | 'wallex' | 'custom')}
                       className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
                     >
-                      <option value="auto">خودکار (نوبیتکس ← والکس)</option>
-                      <option value="nobitex">فقط نوبیتکس (Nobitex)</option>
-                      <option value="wallex">فقط والکس (Wallex)</option>
+                      <option value="auto">{SOURCE_LABELS.auto}</option>
+                      <option value="nobitex">{SOURCE_LABELS.nobitex}</option>
+                      <option value="wallex">{SOURCE_LABELS.wallex}</option>
+                      <option value="custom">{SOURCE_LABELS.custom}</option>
                     </select>
                     <button
                       onClick={handleFetchLiveRates}
@@ -2631,6 +2680,96 @@ export default function App() {
                   >
                     ذخیره تنظیمات
                   </button>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+                <h3 className="font-bold text-slate-900 text-sm border-b border-slate-200 pb-2">
+                  ظاهر، فونت و منابع قیمت زنده
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs text-slate-500 mb-1">فونت کل نرم‌افزار (و فاکتورها)</label>
+                    <select
+                      value={settingsDraft.font_family || 'B Nazanin'}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, font_family: e.target.value })
+                      }
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
+                    >
+                      {FONT_OPTIONS.map((f) => (
+                        <option key={f.value} value={f.value}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="mt-2 p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700">
+                      پیش‌نمایش: فاکتور فروش طلای ۱۸ عیار — مبلغ ۱٬۲۵۰٬۰۰۰ {settingsDraft.currency_label}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-500 mb-1">کارگزاری / منبع پیش‌فرض قیمت زنده</label>
+                    <select
+                      value={settingsDraft.price_source || 'auto'}
+                      onChange={(e) => {
+                        const v = e.target.value as 'auto' | 'nobitex' | 'wallex' | 'custom';
+                        setSettingsDraft({ ...settingsDraft, price_source: v });
+                        setLiveSourcePref(v);
+                      }}
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
+                    >
+                      <option value="auto">{SOURCE_LABELS.auto}</option>
+                      <option value="nobitex">{SOURCE_LABELS.nobitex}</option>
+                      <option value="wallex">{SOURCE_LABELS.wallex}</option>
+                      <option value="custom">{SOURCE_LABELS.custom}</option>
+                    </select>
+                    <label className="flex items-center gap-2 text-xs text-slate-600 mt-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={settingsDraft.market_price_enabled ?? true}
+                        onChange={(e) =>
+                          setSettingsDraft({ ...settingsDraft, market_price_enabled: e.target.checked })
+                        }
+                        className="rounded border-slate-300 text-amber-500 focus:ring-amber-400"
+                      />
+                      دریافت هم‌زمان نرخ بازار ایران (دلار، طلا ۱۸ عیار و سکه) از شبکه طلا و ارز (TGJU)
+                    </label>
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-xs text-slate-500 mb-1">
+                      آدرس API سفارشی (JSON) — اختیاری (وقتی منبع روی «API سفارشی» باشد)
+                    </label>
+                    <input
+                      dir="ltr"
+                      value={settingsDraft.custom_api_url || ''}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, custom_api_url: e.target.value })
+                      }
+                      placeholder="https://example.com/api/prices.json"
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono"
+                    />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      کلیدهای قابل شناسایی خودکار در خروجی JSON:{' '}
+                      <span dir="ltr" className="font-mono text-slate-700">
+                        usd / usdt / paxg / xaut / gold_750 / coin_emami / ounce_usd
+                      </span>{' '}
+                      (یا ساختار{' '}
+                      <span dir="ltr" className="font-mono text-slate-700">
+                        price_dollar_rl / geram18 / sekee / ons
+                      </span>
+                      ). نام منبع دقیق در داشبورد نمایش داده می‌شود تا قیمت‌ها با هم قاطی نشوند.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-amber-50/70 rounded-2xl p-4 border border-amber-200 text-xs text-slate-700 space-y-1">
+                <div className="font-bold text-amber-900 text-sm">درباره نرم‌افزار حسابداری زرین</div>
+                <div>
+                  توسعه‌دهنده: <span className="font-bold text-slate-900">سید احمد حسینی‌پور</span>
+                </div>
+                <div>
+                  مجوز استفاده: این نرم‌افزار به‌صورت <span className="font-bold text-emerald-700">کاملاً رایگان</span> ارائه شده است.
                 </div>
               </div>
 

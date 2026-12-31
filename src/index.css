@@ -3,9 +3,84 @@
 @tailwind utilities;
 
 @font-face {
-  font-family: 'B Lotus';
-  src: url('/fonts/BLotus.ttf') format('truetype');
-  font-weight: 400;
+  font-family: 'B Nazanin';
+  src: url('/fonts/BNazanin.ttf') format('truetype');
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'B Nazanin';
+  src: url('/fonts/BNazanin-Bold.ttf') format('truetype');
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'B Mitra';
+  src: url('/fonts/BMitra.ttf') format('truetype');
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'B Mitra';
+  src: url('/fonts/BMitra-Bold.ttf') format('truetype');
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'B Roya';
+  src: url('/fonts/BRoya.ttf') format('truetype');
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'B Roya';
+  src: url('/fonts/BRoya-Bold.ttf') format('truetype');
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'B Zar';
+  src: url('/fonts/BZar.ttf') format('truetype');
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'B Zar';
+  src: url('/fonts/BZar-Bold.ttf') format('truetype');
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'B Yekan';
+  src: url('/fonts/BYekan.ttf') format('truetype');
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IRANYekan';
+  src: url('/fonts/IRANYekan.ttf') format('truetype');
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'IRANYekan';
+  src: url('/fonts/IRANYekan-Bold.ttf') format('truetype');
+  font-weight: 600 800;
   font-style: normal;
   font-display: swap;
 }
@@ -13,11 +88,10 @@
 @font-face {
   font-family: 'B Lotus';
   src: url('/fonts/BLotus.ttf') format('truetype');
-  font-weight: 500;
+  font-weight: 400 500;
   font-style: normal;
   font-display: swap;
 }
-
 @font-face {
   font-family: 'B Lotus';
   src: url('/fonts/BLotus-Bold.ttf') format('truetype');
@@ -26,16 +100,20 @@
   font-display: swap;
 }
 
+:root {
+  --app-font: 'B Nazanin', 'Tahoma', 'Segoe UI', sans-serif;
+}
+
 @layer base {
   html {
     direction: rtl;
-    font-size: 16.5px;
-    font-family: 'B Lotus', 'BLotus', 'Tahoma', 'Segoe UI', sans-serif;
+    font-size: 15.5px;
+    font-family: var(--app-font);
   }
 
   body {
     direction: rtl;
-    font-family: 'B Lotus', 'BLotus', 'Tahoma', 'Segoe UI', sans-serif;
+    font-family: var(--app-font);
     font-feature-settings: 'tnum';
   }
 }
