@@ -57,7 +57,8 @@ fn setup_schema_and_seed(conn: &Connection) -> Result<(), String> {
             custom_api_url TEXT NOT NULL DEFAULT '',
             market_price_enabled INTEGER NOT NULL DEFAULT 1,
             market_price_source TEXT NOT NULL DEFAULT 'tgju',
-            market_custom_api_url TEXT NOT NULL DEFAULT ''
+            market_custom_api_url TEXT NOT NULL DEFAULT '',
+            custom_api_providers_json TEXT NOT NULL DEFAULT '[]'
         );
 
         CREATE TABLE IF NOT EXISTS rates (
@@ -221,6 +222,7 @@ fn migrate_rates_columns(conn: &Connection) {
         "ALTER TABLE settings ADD COLUMN market_price_enabled INTEGER NOT NULL DEFAULT 1",
         "ALTER TABLE settings ADD COLUMN market_price_source TEXT NOT NULL DEFAULT 'tgju'",
         "ALTER TABLE settings ADD COLUMN market_custom_api_url TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE settings ADD COLUMN custom_api_providers_json TEXT NOT NULL DEFAULT '[]'",
     ];
     for sql in additions {
         let _ = conn.execute(sql, []);
@@ -290,7 +292,7 @@ fn seed_defaults(conn: &Connection) -> Result<(), String> {
 pub fn load_all_state(conn: &Connection) -> Result<AppStateData, String> {
     let settings = conn
         .query_row(
-            "SELECT business_name, owner_name, phone, national_id, economic_code, address, default_gold_vat_percent, default_gold_profit_percent, currency_label, invoice_footer_note, font_family, font_size_px, price_source, custom_api_url, market_price_enabled, market_price_source, market_custom_api_url FROM settings WHERE id = 1",
+            "SELECT business_name, owner_name, phone, national_id, economic_code, address, default_gold_vat_percent, default_gold_profit_percent, currency_label, invoice_footer_note, font_family, font_size_px, price_source, custom_api_url, market_price_enabled, market_price_source, market_custom_api_url, custom_api_providers_json FROM settings WHERE id = 1",
             [],
             |r| {
                 Ok(BusinessSettings {
@@ -311,6 +313,7 @@ pub fn load_all_state(conn: &Connection) -> Result<AppStateData, String> {
                     market_price_enabled: r.get::<_, i64>(14)? != 0,
                     market_price_source: r.get(15)?,
                     market_custom_api_url: r.get(16)?,
+                    custom_api_providers_json: r.get(17)?,
                 })
             },
         )
@@ -572,7 +575,7 @@ pub fn load_all_state(conn: &Connection) -> Result<AppStateData, String> {
 
 pub fn save_settings(conn: &Connection, s: &BusinessSettings) -> Result<(), String> {
     conn.execute(
-        "UPDATE settings SET business_name=?1, owner_name=?2, phone=?3, national_id=?4, economic_code=?5, address=?6, default_gold_vat_percent=?7, default_gold_profit_percent=?8, currency_label=?9, invoice_footer_note=?10, font_family=?11, font_size_px=?12, price_source=?13, custom_api_url=?14, market_price_enabled=?15, market_price_source=?16, market_custom_api_url=?17 WHERE id = 1",
+        "UPDATE settings SET business_name=?1, owner_name=?2, phone=?3, national_id=?4, economic_code=?5, address=?6, default_gold_vat_percent=?7, default_gold_profit_percent=?8, currency_label=?9, invoice_footer_note=?10, font_family=?11, font_size_px=?12, price_source=?13, custom_api_url=?14, market_price_enabled=?15, market_price_source=?16, market_custom_api_url=?17, custom_api_providers_json=?18 WHERE id = 1",
         params![
             s.business_name,
             s.owner_name,
@@ -590,7 +593,8 @@ pub fn save_settings(conn: &Connection, s: &BusinessSettings) -> Result<(), Stri
             s.custom_api_url,
             if s.market_price_enabled { 1 } else { 0 },
             s.market_price_source,
-            s.market_custom_api_url
+            s.market_custom_api_url,
+            s.custom_api_providers_json
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -1055,7 +1059,7 @@ pub fn restore_state(conn: &mut Connection, data: &AppStateData) -> Result<(), S
 
     let s = &data.settings;
     tx.execute(
-        "UPDATE settings SET business_name=?1, owner_name=?2, phone=?3, national_id=?4, economic_code=?5, address=?6, default_gold_vat_percent=?7, default_gold_profit_percent=?8, currency_label=?9, invoice_footer_note=?10, font_family=?11, font_size_px=?12, price_source=?13, custom_api_url=?14, market_price_enabled=?15, market_price_source=?16, market_custom_api_url=?17 WHERE id = 1",
+        "UPDATE settings SET business_name=?1, owner_name=?2, phone=?3, national_id=?4, economic_code=?5, address=?6, default_gold_vat_percent=?7, default_gold_profit_percent=?8, currency_label=?9, invoice_footer_note=?10, font_family=?11, font_size_px=?12, price_source=?13, custom_api_url=?14, market_price_enabled=?15, market_price_source=?16, market_custom_api_url=?17, custom_api_providers_json=?18 WHERE id = 1",
         params![
             s.business_name,
             s.owner_name,
@@ -1073,7 +1077,8 @@ pub fn restore_state(conn: &mut Connection, data: &AppStateData) -> Result<(), S
             s.custom_api_url,
             if s.market_price_enabled { 1 } else { 0 },
             s.market_price_source,
-            s.market_custom_api_url
+            s.market_custom_api_url,
+            s.custom_api_providers_json
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -1529,5 +1534,22 @@ mod tests {
         assert_eq!(saved.weight_750, "12");
         // 12 * 6,500,000 = 78,000,000
         assert_eq!(saved.total_irr, "78000000");
+    }
+
+    #[test]
+    fn test_settings_default_estedad_and_custom_api_providers_roundtrip() {
+        let conn = init_in_memory_db().expect("init in-memory db");
+        let mut s = load_all_state(&conn).expect("load state").settings;
+        assert_eq!(s.font_family, "Estedad");
+        s.custom_api_providers_json =
+            r#"[{"id":"1","name":"صرافی تست","url":"https://example.com/a.json","kind":"crypto"}]"#
+                .to_string();
+        s.market_price_source = "custom:1".to_string();
+        save_settings(&conn, &s).expect("save settings");
+
+        let reloaded = load_all_state(&conn).expect("reload state").settings;
+        assert_eq!(reloaded.font_family, "Estedad");
+        assert_eq!(reloaded.market_price_source, "custom:1");
+        assert!(reloaded.custom_api_providers_json.contains("صرافی تست"));
     }
 }

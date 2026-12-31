@@ -25,6 +25,7 @@ import type {
   AppStateData,
   BusinessSettings,
   Contact,
+  CustomApiProvider,
   FxTrade,
   GoldMovement,
   Invoice,
@@ -135,10 +136,14 @@ export default function App() {
     market_source: 'دستی',
     updated_at: '',
   });
-  const [liveSourcePref, setLiveSourcePref] = useState<'auto' | 'nobitex' | 'wallex' | 'custom'>('auto');
+  const [liveSourcePref, setLiveSourcePref] = useState<string>('auto');
   const [applyDerivedGold, setApplyDerivedGold] = useState(true);
   const [fetchingLive, setFetchingLive] = useState(false);
   const [ledgerContact, setLedgerContact] = useState<Contact | null>(null);
+  const [newCryptoName, setNewCryptoName] = useState('');
+  const [newCryptoUrl, setNewCryptoUrl] = useState('');
+  const [newMarketName, setNewMarketName] = useState('');
+  const [newMarketUrl, setNewMarketUrl] = useState('');
 
   // Settings draft
   const [settingsDraft, setSettingsDraft] = useState<BusinessSettings | null>(null);
@@ -259,7 +264,7 @@ export default function App() {
       setDbPath(path);
       setRatesDraft(data.rates);
       setSettingsDraft(data.settings);
-      if (data.settings.price_source === 'nobitex' || data.settings.price_source === 'wallex' || data.settings.price_source === 'custom' || data.settings.price_source === 'auto') {
+      if (data.settings.price_source) {
         setLiveSourcePref(data.settings.price_source);
       }
       setItemProfitPct(data.settings.default_gold_profit_percent || '7');
@@ -387,15 +392,132 @@ export default function App() {
     }
   };
 
+  const customProviders = useMemo<CustomApiProvider[]>(() => {
+    try {
+      const raw = settingsDraft?.custom_api_providers_json || state?.settings.custom_api_providers_json || '[]';
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }, [settingsDraft?.custom_api_providers_json, state?.settings.custom_api_providers_json]);
+
+  const savedCryptoProviders = useMemo(
+    () => customProviders.filter((p) => p.kind === 'crypto'),
+    [customProviders]
+  );
+  const savedMarketProviders = useMemo(
+    () => customProviders.filter((p) => p.kind === 'market'),
+    [customProviders]
+  );
+
+  const handleAddCustomProvider = async (kind: 'crypto' | 'market') => {
+    if (!settingsDraft) return;
+    const name = (kind === 'crypto' ? newCryptoName : newMarketName).trim();
+    const url = (kind === 'crypto' ? newCryptoUrl : newMarketUrl).trim();
+    if (!name || !url) {
+      showToast('err', 'نام ارائه‌دهنده و آدرس API را هر دو وارد کنید.');
+      return;
+    }
+    const newItem: CustomApiProvider = {
+      id: `${Date.now()}`,
+      name,
+      url,
+      kind,
+    };
+    const nextList = [...customProviders, newItem];
+    const nextSettings: BusinessSettings = {
+      ...settingsDraft,
+      custom_api_providers_json: JSON.stringify(nextList),
+      ...(kind === 'crypto'
+        ? { price_source: `custom:${newItem.id}`, custom_api_url: url }
+        : {
+            market_price_source: `custom:${newItem.id}`,
+            market_custom_api_url: url,
+            market_price_enabled: true,
+          }),
+    };
+    try {
+      await api.saveSettings(nextSettings);
+      setSettingsDraft(nextSettings);
+      if (kind === 'crypto') {
+        setLiveSourcePref(`custom:${newItem.id}`);
+        setNewCryptoName('');
+        setNewCryptoUrl('');
+      } else {
+        setNewMarketName('');
+        setNewMarketUrl('');
+      }
+      showToast('ok', `ارائه‌دهنده «${name}» ذخیره و انتخاب شد.`);
+      await reload();
+    } catch (err) {
+      showToast('err', String(err));
+    }
+  };
+
+  const handleDeleteCustomProvider = async (id: string) => {
+    if (!settingsDraft) return;
+    const nextList = customProviders.filter((p) => p.id !== id);
+    const nextSettings: BusinessSettings = {
+      ...settingsDraft,
+      custom_api_providers_json: JSON.stringify(nextList),
+      price_source:
+        settingsDraft.price_source === `custom:${id}` ? 'auto' : settingsDraft.price_source,
+      market_price_source:
+        settingsDraft.market_price_source === `custom:${id}`
+          ? 'tgju'
+          : settingsDraft.market_price_source,
+    };
+    try {
+      await api.saveSettings(nextSettings);
+      setSettingsDraft(nextSettings);
+      if (liveSourcePref === `custom:${id}`) setLiveSourcePref('auto');
+      showToast('ok', 'ارائه‌دهنده سفارشی حذف شد.');
+      await reload();
+    } catch (err) {
+      showToast('err', String(err));
+    }
+  };
+
   const handleFetchLiveRates = async () => {
     setFetchingLive(true);
     try {
-      const src = liveSourcePref;
-      const customUrl = settingsDraft?.custom_api_url || state?.settings.custom_api_url || '';
-      const marketSrc = (settingsDraft?.market_price_source || state?.settings.market_price_source || 'tgju') as 'tgju' | 'custom' | 'none';
-      const marketCustomUrl = settingsDraft?.market_custom_api_url || state?.settings.market_custom_api_url || '';
+      let src = liveSourcePref;
+      let customUrl = settingsDraft?.custom_api_url || state?.settings.custom_api_url || '';
+      let customName = '';
+      if (src.startsWith('custom:')) {
+        const pid = src.slice(7);
+        const found = savedCryptoProviders.find((p) => p.id === pid);
+        src = 'custom';
+        if (found) {
+          customUrl = found.url;
+          customName = found.name;
+        }
+      }
+
+      let marketSrc = settingsDraft?.market_price_source || state?.settings.market_price_source || 'tgju';
+      let marketCustomUrl = settingsDraft?.market_custom_api_url || state?.settings.market_custom_api_url || '';
+      let marketCustomName = '';
+      if (marketSrc.startsWith('custom:')) {
+        const pid = marketSrc.slice(7);
+        const found = savedMarketProviders.find((p) => p.id === pid);
+        marketSrc = 'custom';
+        if (found) {
+          marketCustomUrl = found.url;
+          marketCustomName = found.name;
+        }
+      }
+
       const includeMarket = marketSrc !== 'none';
-      const snap = await api.fetchLiveRates(src, customUrl, includeMarket, marketSrc, marketCustomUrl);
+      const snap = await api.fetchLiveRates(
+        src,
+        customUrl,
+        includeMarket,
+        marketSrc,
+        marketCustomUrl,
+        customName,
+        marketCustomName
+      );
       const mult = state?.settings.currency_label === 'ریال' ? 10 : 1;
       const scale = (v: string) => {
         const n = toNum(v);
@@ -964,13 +1086,20 @@ export default function App() {
                   <div className="flex flex-wrap items-center gap-2">
                     <select
                       value={liveSourcePref}
-                      onChange={(e) => setLiveSourcePref(e.target.value as 'auto' | 'nobitex' | 'wallex' | 'custom')}
+                      onChange={(e) => setLiveSourcePref(e.target.value)}
                       className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
                     >
                       <option value="auto">{SOURCE_LABELS.auto}</option>
                       <option value="nobitex">{SOURCE_LABELS.nobitex}</option>
                       <option value="wallex">{SOURCE_LABELS.wallex}</option>
-                      <option value="custom">{SOURCE_LABELS.custom}</option>
+                      {savedCryptoProviders.map((p) => (
+                        <option key={p.id} value={`custom:${p.id}`}>
+                          سفارشی: {p.name}
+                        </option>
+                      ))}
+                      {!savedCryptoProviders.length && (
+                        <option value="custom">{SOURCE_LABELS.custom}</option>
+                      )}
                     </select>
                     <button
                       onClick={handleFetchLiveRates}
@@ -2772,11 +2901,11 @@ export default function App() {
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] text-slate-600 mb-1">انتخاب کارگزاری / منبع</label>
+                      <label className="block text-[11px] text-slate-600 mb-1">انتخاب کارگزاری / منبع ذخیره‌شده</label>
                       <select
                         value={settingsDraft.price_source || 'auto'}
                         onChange={(e) => {
-                          const v = e.target.value as 'auto' | 'nobitex' | 'wallex' | 'custom';
+                          const v = e.target.value;
                           setSettingsDraft({ ...settingsDraft, price_source: v });
                           setLiveSourcePref(v);
                         }}
@@ -2785,24 +2914,67 @@ export default function App() {
                         <option value="auto">{SOURCE_LABELS.auto}</option>
                         <option value="nobitex">{SOURCE_LABELS.nobitex}</option>
                         <option value="wallex">{SOURCE_LABELS.wallex}</option>
-                        <option value="custom">{SOURCE_LABELS.custom}</option>
+                        {savedCryptoProviders.map((p) => (
+                          <option key={p.id} value={`custom:${p.id}`}>
+                            سفارشی: {p.name}
+                          </option>
+                        ))}
+                        <option value="custom">+ افزودن / استفاده از API سفارشی جدید...</option>
                       </select>
                     </div>
-                    <div>
-                      <label className="block text-[11px] text-slate-600 mb-1">
-                        آدرس API سفارشی JSON (برای تتر / پکس‌گلد / تترگلد)
-                      </label>
-                      <input
-                        dir="ltr"
-                        value={settingsDraft.custom_api_url || ''}
-                        onChange={(e) =>
-                          setSettingsDraft({ ...settingsDraft, custom_api_url: e.target.value })
-                        }
-                        placeholder="https://example.com/api/crypto.json"
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono bg-white"
-                      />
-                    </div>
+                    {savedCryptoProviders.length > 0 && (
+                      <div className="flex flex-wrap items-end gap-1.5">
+                        {savedCryptoProviders.map((p) => (
+                          <span
+                            key={p.id}
+                            className="inline-flex items-center gap-1.5 text-[11px] bg-white border border-emerald-300 text-emerald-900 px-2.5 py-1 rounded-full"
+                          >
+                            <span>{p.name}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCustomProvider(p.id)}
+                              className="text-red-500 hover:text-red-700 font-bold"
+                              title="حذف"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
+                  {(settingsDraft.price_source === 'custom' || !savedCryptoProviders.length) && (
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end pt-2 border-t border-emerald-200/80">
+                      <div className="md:col-span-4">
+                        <label className="block text-[11px] text-slate-600 mb-1">نام ارائه‌دهنده</label>
+                        <input
+                          value={newCryptoName}
+                          onChange={(e) => setNewCryptoName(e.target.value)}
+                          placeholder="مثلاً: صرافی من"
+                          className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white"
+                        />
+                      </div>
+                      <div className="md:col-span-6">
+                        <label className="block text-[11px] text-slate-600 mb-1">آدرس API (JSON)</label>
+                        <input
+                          dir="ltr"
+                          value={newCryptoUrl}
+                          onChange={(e) => setNewCryptoUrl(e.target.value)}
+                          placeholder="https://example.com/api/crypto.json"
+                          className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-mono bg-white"
+                        />
+                      </div>
+                      <div className="md:col-span-2">
+                        <button
+                          type="button"
+                          onClick={() => handleAddCustomProvider('crypto')}
+                          className="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-1.5 rounded-lg transition"
+                        >
+                          ذخیره و انتخاب
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* 2. Iran Free Market Source */}
@@ -2812,11 +2984,11 @@ export default function App() {
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] text-slate-600 mb-1">انتخاب مرجع بازار آزاد</label>
+                      <label className="block text-[11px] text-slate-600 mb-1">انتخاب مرجع بازار آزاد ذخیره‌شده</label>
                       <select
                         value={settingsDraft.market_price_source || 'tgju'}
                         onChange={(e) => {
-                          const v = e.target.value as 'tgju' | 'custom' | 'none';
+                          const v = e.target.value;
                           setSettingsDraft({
                             ...settingsDraft,
                             market_price_source: v,
@@ -2826,25 +2998,68 @@ export default function App() {
                         className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
                       >
                         <option value="tgju">{MARKET_SOURCE_LABELS.tgju}</option>
-                        <option value="custom">{MARKET_SOURCE_LABELS.custom}</option>
+                        {savedMarketProviders.map((p) => (
+                          <option key={p.id} value={`custom:${p.id}`}>
+                            سفارشی: {p.name}
+                          </option>
+                        ))}
+                        <option value="custom">+ افزودن / استفاده از API سفارشی جدید...</option>
                         <option value="none">{MARKET_SOURCE_LABELS.none}</option>
                       </select>
                     </div>
-                    <div>
-                      <label className="block text-[11px] text-slate-600 mb-1">
-                        آدرس API سفارشی JSON (برای دلار / طلا ۱۸ / سکه)
-                      </label>
-                      <input
-                        dir="ltr"
-                        value={settingsDraft.market_custom_api_url || ''}
-                        onChange={(e) =>
-                          setSettingsDraft({ ...settingsDraft, market_custom_api_url: e.target.value })
-                        }
-                        placeholder="https://example.com/api/market.json"
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono bg-white"
-                      />
-                    </div>
+                    {savedMarketProviders.length > 0 && (
+                      <div className="flex flex-wrap items-end gap-1.5">
+                        {savedMarketProviders.map((p) => (
+                          <span
+                            key={p.id}
+                            className="inline-flex items-center gap-1.5 text-[11px] bg-white border border-amber-300 text-amber-950 px-2.5 py-1 rounded-full"
+                          >
+                            <span>{p.name}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCustomProvider(p.id)}
+                              className="text-red-500 hover:text-red-700 font-bold"
+                              title="حذف"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
+                  {(settingsDraft.market_price_source === 'custom' || !savedMarketProviders.length) && (
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end pt-2 border-t border-amber-200/80">
+                      <div className="md:col-span-4">
+                        <label className="block text-[11px] text-slate-600 mb-1">نام ارائه‌دهنده</label>
+                        <input
+                          value={newMarketName}
+                          onChange={(e) => setNewMarketName(e.target.value)}
+                          placeholder="مثلاً: سایت طلای تهران"
+                          className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white"
+                        />
+                      </div>
+                      <div className="md:col-span-6">
+                        <label className="block text-[11px] text-slate-600 mb-1">آدرس API (JSON)</label>
+                        <input
+                          dir="ltr"
+                          value={newMarketUrl}
+                          onChange={(e) => setNewMarketUrl(e.target.value)}
+                          placeholder="https://example.com/api/market.json"
+                          className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-mono bg-white"
+                        />
+                      </div>
+                      <div className="md:col-span-2">
+                        <button
+                          type="button"
+                          onClick={() => handleAddCustomProvider('market')}
+                          className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold py-1.5 rounded-lg transition"
+                        >
+                          ذخیره و انتخاب
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <p className="text-[11px] text-slate-500">

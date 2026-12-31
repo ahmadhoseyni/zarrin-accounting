@@ -39,6 +39,7 @@ const DEFAULT_STATE: AppStateData = {
     market_price_enabled: true,
     market_price_source: 'tgju',
     market_custom_api_url: '',
+    custom_api_providers_json: '[]',
   },
   rates: {
     usd_rate: '82000',
@@ -243,11 +244,13 @@ export const api = {
   },
 
   async fetchLiveRates(
-    source: 'auto' | 'nobitex' | 'wallex' | 'custom' = 'auto',
+    source: string = 'auto',
     customUrl = '',
     includeMarket = true,
-    marketSource: 'tgju' | 'custom' | 'none' = 'tgju',
-    marketCustomUrl = ''
+    marketSource: string = 'tgju',
+    marketCustomUrl = '',
+    customName = '',
+    marketCustomName = ''
   ): Promise<LivePriceSnapshot> {
     if (isTauri()) {
       return invoke<LivePriceSnapshot>('fetch_live_rates', {
@@ -256,6 +259,8 @@ export const api = {
         includeMarket,
         marketSource,
         marketCustomUrl: marketCustomUrl || null,
+        customName: customName || null,
+        marketCustomName: marketCustomName || null,
       });
     }
     // Web preview fallback (subject to browser CORS)

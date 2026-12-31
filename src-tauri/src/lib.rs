@@ -122,6 +122,8 @@ async fn fetch_live_rates(
     include_market: Option<bool>,
     market_source: Option<String>,
     market_custom_url: Option<String>,
+    custom_name: Option<String>,
+    market_custom_name: Option<String>,
 ) -> Result<LivePriceSnapshot, String> {
     live_rates::fetch_live_rates(
         source,
@@ -129,6 +131,8 @@ async fn fetch_live_rates(
         include_market,
         market_source,
         market_custom_url,
+        custom_name,
+        market_custom_name,
     )
     .await
 }

@@ -1,3 +1,10 @@
+export interface CustomApiProvider {
+  id: string;
+  name: string;
+  url: string;
+  kind: 'crypto' | 'market';
+}
+
 export interface BusinessSettings {
   business_name: string;
   owner_name: string;
@@ -11,11 +18,12 @@ export interface BusinessSettings {
   invoice_footer_note: string;
   font_family: string;
   font_size_px?: string;
-  price_source: 'auto' | 'nobitex' | 'wallex' | 'custom' | string;
+  price_source: string;
   custom_api_url: string;
   market_price_enabled: boolean;
-  market_price_source?: 'tgju' | 'custom' | 'none' | string;
+  market_price_source?: string;
   market_custom_api_url?: string;
+  custom_api_providers_json?: string;
 }
 
 export interface MarketRates {

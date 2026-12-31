@@ -217,7 +217,11 @@ fn first_num(obj: &Value, keys: &[&str]) -> f64 {
     0.0
 }
 
-async fn fetch_custom_json(client: &Client, url: &str) -> Result<LivePriceSnapshot, String> {
+async fn fetch_custom_json(
+    client: &Client,
+    url: &str,
+    provider_name: Option<&str>,
+) -> Result<LivePriceSnapshot, String> {
     let trimmed = url.trim();
     if trimmed.is_empty() {
         return Err("آدرس API سفارشی در تنظیمات وارد نشده است.".to_string());
@@ -266,7 +270,10 @@ async fn fetch_custom_json(client: &Client, url: &str) -> Result<LivePriceSnapsh
         return Err("هیچ فیلد قیمت معتبری در پاسخ JSON سفارشی پیدا نشد.".to_string());
     }
 
-    let label = format!("API سفارشی ({})", trimmed);
+    let label = match provider_name.map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        Some(n) => format!("{n}"),
+        None => format!("API سفارشی ({})", trimmed),
+    };
     let mut snap = build_snapshot(&label, usdt_tmn, paxg_tmn, xaut_tmn, paxg_usd, xaut_usd);
     snap.market_usd_tmn = format!("{}", market_usd.round() as i64);
     snap.market_eur_tmn = format!("{}", market_eur.round() as i64);
@@ -292,6 +299,8 @@ pub async fn fetch_live_rates(
     include_market: Option<bool>,
     market_source_pref: Option<String>,
     market_custom_url: Option<String>,
+    custom_name: Option<String>,
+    market_custom_name: Option<String>,
 ) -> Result<LivePriceSnapshot, String> {
     let client = Client::builder()
         .timeout(Duration::from_secs(12))
@@ -304,7 +313,14 @@ pub async fn fetch_live_rates(
     let m_pref = market_source_pref.as_deref().unwrap_or(if fetch_market { "tgju" } else { "none" });
 
     let crypto_res = match pref {
-        "custom" => fetch_custom_json(&client, custom_url.as_deref().unwrap_or("")).await,
+        "custom" => {
+            fetch_custom_json(
+                &client,
+                custom_url.as_deref().unwrap_or(""),
+                custom_name.as_deref(),
+            )
+            .await
+        }
         "nobitex" => fetch_nobitex(&client).await,
         "wallex" => fetch_wallex(&client).await,
         _ => match fetch_nobitex(&client).await {
@@ -320,7 +336,13 @@ pub async fn fetch_live_rates(
     }
 
     let market_res = if m_pref == "custom" {
-        match fetch_custom_json(&client, market_custom_url.as_deref().unwrap_or("")).await {
+        match fetch_custom_json(
+            &client,
+            market_custom_url.as_deref().unwrap_or(""),
+            market_custom_name.as_deref(),
+        )
+        .await
+        {
             Ok(s) => Ok((
                 TgjuData {
                     usd_tmn: s.market_usd_tmn.parse().unwrap_or(0.0),

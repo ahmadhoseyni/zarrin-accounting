@@ -38,6 +38,12 @@ pub struct BusinessSettings {
     pub market_price_source: String,
     #[serde(default)]
     pub market_custom_api_url: String,
+    #[serde(default = "default_json_array")]
+    pub custom_api_providers_json: String,
+}
+
+fn default_json_array() -> String {
+    "[]".to_string()
 }
 
 fn default_font_family() -> String {
